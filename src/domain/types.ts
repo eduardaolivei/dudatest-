@@ -201,6 +201,7 @@ export interface ForecastSettings {
   planRevenueMonthly: Cents; // ex GST, for 'plan'
   planCostsMonthly: Cents; // ex GST, for 'plan'
   growthPct: number; // expected growth for next financial year
+  includeSalaries?: boolean; // add TFN salaries for a more accurate estimate (off = business only)
   salaries: { me: Cents; patrick: Cents }; // yearly salary BEFORE tax (TFN jobs)
   share: { me: number; patrick: number }; // % of business profit taxed in each person's name
 }

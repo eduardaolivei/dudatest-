@@ -38,12 +38,20 @@ describe('yearly forecast', () => {
 
   it('sole trader: extra tax = tax on salary + profit − tax on salary alone', () => {
     let d = biz();
-    d = saveForecastSettings(d, { ...defaultForecast(), salaries: { me: 6000000, patrick: 0 }, share: { me: 100, patrick: 0 } });
+    d = saveForecastSettings(d, { ...defaultForecast(), includeSalaries: true, salaries: { me: 6000000, patrick: 0 }, share: { me: 100, patrick: 0 } });
     const f = forecastFY(d.business!, 2027, REF);
     expect(f.profit).toBe(12 * 400000); // $48,000
     const expected = individualTax(6000000 + 4800000, 2027).total - individualTax(6000000, 2027).total;
     expect(f.tax.totalExtra).toBe(expected);
     expect(f.tax.perWeek).toBe(Math.round(expected / 52));
+  });
+
+  it('business only (default): salaries are ignored even if typed', () => {
+    let d = biz();
+    d = saveForecastSettings(d, { ...defaultForecast(), salaries: { me: 6000000, patrick: 0 }, share: { me: 100, patrick: 0 } });
+    const f = forecastFY(d.business!, 2027, REF);
+    expect(f.tax.includeSalaries).toBe(false);
+    expect(f.tax.totalExtra).toBe(individualTax(4800000, 2027).total);
   });
 
   it('partnership split and company tax', () => {

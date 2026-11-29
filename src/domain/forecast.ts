@@ -10,6 +10,7 @@ export const defaultForecast = (): ForecastSettings => ({
   planRevenueMonthly: 0,
   planCostsMonthly: 0,
   growthPct: 0,
+  includeSalaries: false,
   salaries: { me: 0, patrick: 0 },
   share: { me: 100, patrick: 0 },
 });
@@ -48,6 +49,7 @@ export interface Forecast {
     estimatedNetGst: Cents; // if registered/required: GST on sales − GST credits (approx.)
   };
   tax: {
+    includeSalaries: boolean;
     structure: BusinessData['profile']['structure'];
     people: PersonTax[];
     company: Cents; // company tax (company structure only)
@@ -139,13 +141,13 @@ export function forecastFY(b: BusinessData, fyStart: number, ref: ISODate): Fore
     const total = Math.max(0, f.share.me + f.share.patrick) || 100;
     people = (['me', 'patrick'] as const)
       .map((p) => {
-        const salary = f.salaries[p] ?? 0;
+        const salary = f.includeSalaries ? f.salaries[p] ?? 0 : 0; // business-only: TFN salary tax is withheld by the employer
         const businessShare = Math.round((profit * (f.share[p] ?? 0)) / total);
         const withBusiness = individualTax(salary + businessShare, fyStart);
         const salaryOnly = individualTax(salary, fyStart);
         return { person: p, salary, businessShare, withBusiness, salaryOnly, extra: Math.max(0, withBusiness.total - salaryOnly.total) };
       })
-      .filter((p) => p.salary > 0 || p.businessShare !== 0);
+      .filter((p) => p.salary > 0 || p.businessShare !== 0 || (f.share[p.person] ?? 0) > 0);
   }
   const totalExtra = structure === 'company' ? company : sum(people.map((p) => p.extra));
   return {
@@ -159,6 +161,7 @@ export function forecastFY(b: BusinessData, fyStart: number, ref: ISODate): Fore
     base,
     gst,
     tax: {
+      includeSalaries: !!f.includeSalaries,
       structure,
       people,
       company,

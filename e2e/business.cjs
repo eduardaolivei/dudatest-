@@ -172,14 +172,17 @@ async function addEntry(page, { kind, amount, desc, category, mirror }) {
     await p2.getByRole('tab', { name: 'Type our own plan' }).click();
     await p2.getByLabel('Planned turnover per month').fill('7000');
     await p2.getByLabel('Planned costs per month').fill('1500');
-    await p2.getByLabel('My yearly salary').fill('60000');
     await p2.getByRole('button', { name: 'Save forecast settings' }).click();
     check('forecast: next FY turnover', (await stat(p2, 'Turnover ·')) === '$84,000.00', await stat(p2, 'Turnover ·'));
     check('forecast: GST threshold warning', await has(p2, 'above the'));
     check('forecast: month GST kicks in', await has(p2, "you'd pass $75,000 around"));
-    check('forecast: tax estimate shown', await has(p2, 'Extra to plan for'));
-    const taxTxt = await stat(p2, 'Tax to plan for');
-    check('forecast: tax to plan for is a real amount', /^\$[1-9]/.test(taxTxt), taxTxt);
+    check('forecast: business-only tax by default', (await stat(p2, 'Tax to plan for')) === '$11,362.00', await stat(p2, 'Tax to plan for'));
+    check('forecast: warns salary makes it higher', await has(p2, 'taxed on top'));
+    await p2.getByRole('button', { name: 'Edit' }).click();
+    await p2.getByLabel('Include our salaries').check();
+    await p2.getByLabel('My yearly salary').fill('60000');
+    await p2.getByRole('button', { name: 'Save forecast settings' }).click();
+    check('forecast: with salary the business tax is higher', (await stat(p2, 'Tax to plan for')) === '$21,220.00', await stat(p2, 'Tax to plan for'));
   } catch (e) {
     console.error(e); failures++;
   } finally {
