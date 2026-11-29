@@ -57,7 +57,8 @@ function NavItem({ to, label, icon, compact = false }: { to: string; label: stri
 export function Layout({ children }: { children: ReactNode }) {
   const { person, setPerson, month, setMonth, openQuickAdd, toast, saveError, personName, update, isDark, space, setSpace, setBizAdd, data } = useStore();
   const biz = space === 'business';
-  const mode = data.settings.appMode ?? 'household';
+  // If a business exists, show it unless it was explicitly hidden.
+  const mode = data.settings.appMode ?? (data.business ? 'both' : 'household');
   const showSwitch = !!data.business && mode === 'both';
   const add = () => (biz ? setBizAdd(true) : openQuickAdd('expense'));
   // Day / night toggle: flips whatever is showing now (Auto follows the device until you choose).
@@ -69,8 +70,9 @@ export function Layout({ children }: { children: ReactNode }) {
   // Keep the screen in step with the chosen space.
   // The space follows the page you open (e.g. More → Business, or a household link from search).
   // Business-only copies always land on the business overview.
-  const lastPath = useRef(loc.pathname);
+  const lastPath = useRef<string | null>(null); // null = app just opened
   useEffect(() => {
+    const firstLoad = lastPath.current === null;
     const changed = lastPath.current !== loc.pathname;
     lastPath.current = loc.pathname;
     const inBiz = loc.pathname.startsWith('/business');
@@ -78,7 +80,16 @@ export function Layout({ children }: { children: ReactNode }) {
       if (loc.pathname === '/') navigate('/business', { replace: true });
       return;
     }
-    if (!changed || mode !== 'both' || !data.business) return;
+    if (mode !== 'both' || !data.business) return;
+    if (firstLoad && !biz && loc.pathname.startsWith('/business')) {
+      setSpace('business'); // opened straight on a business page
+      return;
+    }
+    if (firstLoad && biz && loc.pathname === '/') {
+      navigate('/business', { replace: true }); // reopen where you left off
+      return;
+    }
+    if (!changed) return;
     if (inBiz && !biz) setSpace('business');
     else if (!inBiz && biz && !['/settings', '/more', '/categories'].includes(loc.pathname)) setSpace('home');
   }, [loc.pathname, biz, data.business, mode, setSpace, navigate]);
@@ -167,12 +178,14 @@ export function Layout({ children }: { children: ReactNode }) {
 
         {saveError && <div className="bg-red-600 px-4 py-2 text-center text-sm text-white">{saveError}</div>}
 
-        <main className="mx-auto max-w-6xl px-4 pb-28 pt-4 lg:pb-10">{children}</main>
+        <main className="mx-auto max-w-6xl px-4 pb-[calc(env(safe-area-inset-bottom)+9rem)] pt-4 lg:pb-10">{children}</main>
       </div>
 
       {/* Mobile floating Add button */}
       <button
-        className="no-print fixed bottom-20 right-4 z-40 grid h-14 w-14 place-items-center rounded-full bg-brand-600 text-white shadow-lg shadow-brand-600/30 active:scale-95 lg:hidden"
+        className="no-print fixed right-4 z-[45] grid h-14 w-14 place-items-center rounded-full bg-brand-600 text-white shadow-lg shadow-brand-600/30 ring-4 ring-slate-50 active:scale-95 dark:ring-slate-950 lg:hidden"
+        style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 76px)' }}
+        data-testid="fab"
         onClick={add}
         aria-label={biz ? 'Add business entry' : 'Add transaction'}
       >
@@ -180,7 +193,7 @@ export function Layout({ children }: { children: ReactNode }) {
       </button>
 
       {/* Mobile bottom nav */}
-      <nav className="no-print pb-safe fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 lg:hidden">
+      <nav data-testid="bottom-nav" className="no-print pb-safe fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 lg:hidden">
         {biz
           ? BIZ_NAV.map((n) => <NavItem key={n.to} {...n} compact />)
           : NAV.map((n) => <NavItem key={n.to} {...n} label={n.label === 'Transactions' ? 'Activity' : n.label} compact />)}

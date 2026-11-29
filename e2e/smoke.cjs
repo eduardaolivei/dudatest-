@@ -24,6 +24,13 @@ const money = async (page, label) => (await page.locator('.card', { hasText: lab
     await page.evaluate(() => localStorage.clear());
     await page.reload();
 
+    // 0. On a phone, the + button sits above the bottom bar (not behind it)
+    {
+      const fab = await page.getByTestId('fab').boundingBox();
+      const nav = await page.getByTestId('bottom-nav').boundingBox();
+      check('+ button sits above the bottom bar', !!fab && !!nav && fab.y + fab.height <= nav.y, fab && nav ? `fab bottom ${Math.round(fab.y + fab.height)} / nav top ${Math.round(nav.y)}` : '');
+    }
+
     // 1. Create a real account
     await page.getByRole('link', { name: 'Add our first account' }).click();
     await page.getByRole('button', { name: '+ Add account' }).click();

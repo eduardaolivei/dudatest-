@@ -19,6 +19,8 @@ import { CATEGORY_COLORS } from '../domain/categories';
 // Shared chart styling. Colours come from CSS variables so dark mode works.
 const axis = { stroke: 'var(--chart-axis)', fontSize: 11, tickLine: false, axisLine: false } as const;
 const money = (v: number) => formatMoney(v, { short: true });
+// Keep a sensible scale when everything is $0 (otherwise every tick reads "$0").
+const nonZeroDomain: [number, (max: number) => number] = [0, (max: number) => (max > 0 ? max : 10000)];
 
 function ChartTooltip({ active, payload, label, labelFormatter }: TooltipProps<number, string> & { labelFormatter?: (l: string) => string }) {
   if (!active || !payload?.length) return null;
@@ -45,7 +47,7 @@ export function IncomeExpenseChart({ data, labels = ['Income', 'Spending'] }: { 
       <BarChart data={data} barGap={2} margin={{ left: -8, right: 4, top: 4 }}>
         <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
         <XAxis dataKey="key" tickFormatter={ml} {...axis} />
-        <YAxis tickFormatter={money} width={64} {...axis} />
+        <YAxis tickFormatter={money} width={64} domain={nonZeroDomain} {...axis} />
         <Tooltip content={<ChartTooltip labelFormatter={(l) => monthLabel(l)} />} cursor={{ fill: 'var(--chart-grid)', opacity: 0.4 }} />
         <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
         <Bar isAnimationActive={false} dataKey="income" name={labels[0]} fill="var(--s1)" radius={[4, 4, 0, 0]} maxBarSize={28} />
@@ -62,7 +64,7 @@ export function MonthlySpendingChart({ data }: { data: { key: string; spending: 
       <BarChart data={data} margin={{ left: -8, right: 4, top: 4 }}>
         <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
         <XAxis dataKey="key" tickFormatter={ml} {...axis} />
-        <YAxis tickFormatter={money} width={64} {...axis} />
+        <YAxis tickFormatter={money} width={64} domain={nonZeroDomain} {...axis} />
         <Tooltip content={<ChartTooltip labelFormatter={(l) => monthLabel(l)} />} cursor={{ fill: 'var(--chart-grid)', opacity: 0.4 }} />
         <Bar isAnimationActive={false} dataKey="spending" name="Spending" fill="var(--s2)" radius={[4, 4, 0, 0]} maxBarSize={32} />
       </BarChart>

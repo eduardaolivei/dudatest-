@@ -104,6 +104,13 @@ async function addEntry(page, { kind, amount, desc, category, mirror }) {
     await page.waitForTimeout(300);
     check('deleting drawing removes household income', (await stat(page, 'Income this month')) === '$0.00');
 
+    // If the mode setting got lost (e.g. overwritten by an older app version), Business still shows
+    await page.evaluate(() => { const k = 'our-money-dashboard:data:v1'; const d = JSON.parse(localStorage.getItem(k)); delete d.settings.appMode; localStorage.setItem(k, JSON.stringify(d)); });
+    await page.goto(URL + '#/business'); await page.reload();
+    await page.waitForTimeout(500);
+    check('business switcher shown even without a saved mode', (await page.locator('[role=tab]:visible', { hasText: '🏢 Business' }).count()) > 0);
+    check('business bottom bar shown', (await page.getByTestId('bottom-nav').getByText('Tax & BAS').count()) > 0 && (await page.getByTestId('bottom-nav').getByText('Bills').count()) === 0);
+
     // ---- Friend who only has a business ----
     const p2 = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     p2.on('pageerror', (e) => errors.push(e.message));

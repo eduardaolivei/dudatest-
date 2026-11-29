@@ -51,7 +51,7 @@ export function StoreProvider({ children, adapter = localAdapter }: { children: 
     try { return localStorage.getItem(SPACE_KEY) === 'business' ? 'business' : 'home'; } catch { return 'home'; }
   });
   // Business-only copies always show Business; household-only copies never do.
-  const mode = data.settings.appMode ?? 'household';
+  const mode = data.settings.appMode ?? (data.business ? 'both' : 'household');
   const space: Space = mode === 'business' ? 'business' : !data.business || mode === 'household' ? 'home' : spaceRaw;
   const setSpace = useCallback((s: Space) => {
     setSpaceRaw(s);
