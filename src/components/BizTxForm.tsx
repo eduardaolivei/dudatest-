@@ -5,7 +5,7 @@ import { GST_FREE_BY_DEFAULT, bizCategoriesFor, bizSubcategoriesFor, gstOf } fro
 import { centsToInput, formatMoney, parseMoney } from '../domain/money';
 import { today } from '../domain/dates';
 import { PAYMENT_METHODS } from '../domain/categories';
-import { addBizCategory, addBizSubcategory, removeBizTx, saveBizTx } from '../store/actions';
+import { addBizCategory, addBizSubcategory, removeBizTx, saveBizTx, upsertBizAccount } from '../store/actions';
 import { uid } from '../store/id';
 import { ConfirmButton, Field, Modal, Segmented } from './ui';
 
@@ -30,6 +30,7 @@ export function BizTxForm({ initial, onDone, preset }: { initial?: BizTx; onDone
   const [category, setCategory] = useState(initial?.category ?? preset?.category ?? (preset?.kind === 'income' ? 'Services' : 'Supplies & materials'));
   const [date, setDate] = useState(initial?.date ?? today());
   const [accountId, setAccountId] = useState(initial?.accountId ?? b.accounts[0]?.id ?? '');
+  const [newAcc, setNewAcc] = useState<{ name: string; balance: string } | null>(null); // creating an account on the spot
   const [party, setParty] = useState(initial?.party ?? '');
   const [paymentMethod, setPaymentMethod] = useState(initial?.paymentMethod ?? '');
   const [notes, setNotes] = useState(initial?.notes ?? '');
@@ -75,6 +76,10 @@ export function BizTxForm({ initial, onDone, preset }: { initial?: BizTx; onDone
       gst = manual;
     }
     if (canMirror && mirror && !homeAccount) return setErr('Choose the household account the money went to');
+    if (newAcc !== null && !newAcc.name.trim()) return setErr('Give the new business account a nickname');
+    const accBalance = newAcc ? (newAcc.balance.trim() ? parseMoney(newAcc.balance) : 0) : 0;
+    if (accBalance === null) return setErr('Check the account balance (numbers only, e.g. 1500)');
+    const createdAccId = newAcc ? uid() : null;
     if (newCat !== null && !newCat.trim()) return setErr('Type a name for the new category');
     if (newSub !== null && !newSub.trim()) return setErr('Type a name for the new subcategory');
     // Brand-new category / subcategory typed in the form: use it and keep it for next time.
@@ -93,7 +98,7 @@ export function BizTxForm({ initial, onDone, preset }: { initial?: BizTx; onDone
       category: finalCat,
       subcategory: kind === 'income' || kind === 'expense' ? finalSub : undefined,
       jobId: (kind === 'income' || kind === 'expense') && jobId ? jobId : undefined,
-      accountId: accountId || undefined,
+      accountId: createdAccId ?? (accountId || undefined),
       party: party.trim() || undefined,
       paymentMethod: paymentMethod || undefined,
       notes: notes.trim() || undefined,
@@ -102,6 +107,7 @@ export function BizTxForm({ initial, onDone, preset }: { initial?: BizTx; onDone
     };
     update((d) => {
       let next = d;
+      if (newAcc && createdAccId) next = upsertBizAccount(next, { id: createdAccId, name: newAcc.name.trim(), openingBalance: accBalance });
       if (typedCat && (kind === 'income' || kind === 'expense') && !cats.includes(finalCat)) next = addBizCategory(next, kind, finalCat);
       if (finalSub && !catSubs.includes(finalSub)) next = addBizSubcategory(next, finalCat, finalSub);
       return saveBizTx(next, tx, canMirror && mirror ? { householdAccountId: homeAccount, person: homePerson } : null);
@@ -176,9 +182,10 @@ export function BizTxForm({ initial, onDone, preset }: { initial?: BizTx; onDone
         )}
         <Field label="Date"><input type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Business date" /></Field>
         <Field label="Business account">
-          <select className="input" value={accountId} onChange={(e) => setAccountId(e.target.value)} aria-label="Business account">
-            <option value="">— none —</option>
+          <select className="input" value={newAcc !== null ? '__new__' : accountId} onChange={(e) => { if (e.target.value === '__new__') setNewAcc({ name: '', balance: '' }); else { setNewAcc(null); setAccountId(e.target.value); } }} aria-label="Business account">
+            <option value="">{b.accounts.length ? '— none —' : '— no business account yet —'}</option>
             {b.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            <option value="__new__">+ New business account…</option>
           </select>
         </Field>
         {(kind === 'income' || kind === 'expense') && jobs.length > 0 && (
@@ -201,6 +208,13 @@ export function BizTxForm({ initial, onDone, preset }: { initial?: BizTx; onDone
           </Field>
         )}
       </div>
+      {newAcc !== null && (
+        <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+          <Field label="New business account"><input autoFocus className="input" value={newAcc.name} onChange={(e) => setNewAcc({ ...newAcc, name: e.target.value })} placeholder="e.g. ANZ Business" aria-label="New business account name" /></Field>
+          <Field label="Balance today (before this entry)"><input className="input" inputMode="decimal" value={newAcc.balance} onChange={(e) => setNewAcc({ ...newAcc, balance: e.target.value })} placeholder="0.00" aria-label="New business account balance" /></Field>
+          <p className="col-span-2 text-xs muted">🔒 A nickname is enough — never the BSB or account number.</p>
+        </div>
+      )}
       {newCat !== null && (
         <Field label={kind === 'income' ? 'New income category' : 'New cost category'}>
           <input autoFocus className="input" value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder={kind === 'income' ? 'e.g. End of lease cleans' : 'e.g. Uniforms, Parking'} aria-label="New business category name" />

@@ -152,6 +152,21 @@ async function addEntry(page, { kind, amount, desc, category, mirror }) {
     await p2.reload();
     check('business data persists', (await stat(p2, 'Revenue ·')) === '$500.00');
 
+    // Create a business account straight from the entry form
+    await p2.getByRole('button', { name: 'Add business entry' }).first().click();
+    {
+      const d = p2.getByRole('dialog');
+      await d.getByRole('tab', { name: 'Income' }).click();
+      await d.getByLabel('Business amount').fill('250');
+      await d.getByLabel('Business description').fill('Client blow-dry');
+      await d.getByLabel('Business account', { exact: true }).selectOption('__new__');
+      await d.getByLabel('New business account name').fill('Ana Bank');
+      await d.getByLabel('New business account balance').fill('100');
+      await d.getByRole('button', { name: 'Save', exact: true }).click();
+    }
+    await p2.goto(URL + '#/business/settings');
+    check('account created from the entry form', (await has(p2, 'Ana Bank')) && (await has(p2, '$350.00')));
+
     // Forecast: plan $7,000/month turnover → next FY $84,000 → GST warning + tax estimate
     await p2.goto(URL + '#/business/forecast');
     await p2.getByRole('tab', { name: 'Type our own plan' }).click();
