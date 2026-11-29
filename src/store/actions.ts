@@ -11,7 +11,7 @@ import { addMonths } from '../domain/dates';
 import { splitCents } from '../domain/money';
 import { budgetKey, isBuiltInSubcategory } from '../domain/categories';
 import { uid } from './id';
-import type { BizAccount, BizTx, BusinessData, BusinessProfile, Job } from '../domain/types';
+import type { BizAccount, BizTx, BusinessData, BusinessProfile, ForecastSettings, Job } from '../domain/types';
 import { bizSubcategoriesFor, emptyBusiness } from '../domain/business';
 
 // Pure "reducer-style" functions: (data, args) => new data. Never mutate.
@@ -494,4 +494,8 @@ export function removeJob(data: AppData, id: string): AppData {
     })),
     deletedIds: tombstone(data, [id]),
   };
+}
+
+export function saveForecastSettings(data: AppData, f: ForecastSettings): AppData {
+  return withBiz(data, (b) => ({ ...b, forecast: f }));
 }

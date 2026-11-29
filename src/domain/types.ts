@@ -194,6 +194,17 @@ export interface Job {
   createdAt: string;
 }
 
+/** Inputs for the yearly forecast (Business → Forecast). */
+export interface ForecastSettings {
+  method: 'actuals' | 'plan'; // average of recent months, or our own plan
+  lookbackMonths: number; // for 'actuals'
+  planRevenueMonthly: Cents; // ex GST, for 'plan'
+  planCostsMonthly: Cents; // ex GST, for 'plan'
+  growthPct: number; // expected growth for next financial year
+  salaries: { me: Cents; patrick: Cents }; // yearly salary BEFORE tax (TFN jobs)
+  share: { me: number; patrick: number }; // % of business profit taxed in each person's name
+}
+
 export interface BusinessData {
   profile: BusinessProfile;
   accounts: BizAccount[];
@@ -202,6 +213,7 @@ export interface BusinessData {
   subcategories?: Record<string, string[]>; // per business category
   removedCategories?: string[]; // hidden business categories (built-in or ours)
   jobs?: Job[];
+  forecast?: ForecastSettings;
 }
 
 export interface AppData {

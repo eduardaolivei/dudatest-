@@ -132,6 +132,7 @@ export function Layout({ children }: { children: ReactNode }) {
           {biz ? (
             <>
               {BIZ_NAV.map((n) => <NavItem key={n.to} {...n} />)}
+              <NavItem to="/business/forecast" label="Forecast" icon="target" />
               <div className="mb-1 mt-4 px-3 text-[11px] font-semibold uppercase tracking-wide muted">App</div>
               <NavItem to="/categories" label="Categories" icon="list" />
               <NavItem to="/settings" label="Settings & Backup" icon="settings" />

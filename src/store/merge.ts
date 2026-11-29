@@ -39,6 +39,7 @@ export function mergeData(preferred: AppData, other: AppData): AppData {
       subcategories: subs,
       removedCategories: u(pb?.removedCategories, ob?.removedCategories),
       jobs: pick(pb?.jobs, ob?.jobs),
+      forecast: pb?.forecast ?? ob?.forecast,
     };
   }
   const custom: Record<string, string[]> = { ...(other.settings.customSubcategories ?? {}) };

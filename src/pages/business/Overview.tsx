@@ -76,6 +76,14 @@ export default function BusinessOverview() {
         </Section>
       </div>
 
+      <a href="#/business/forecast" className="card flex items-center justify-between gap-3 hover:border-brand-500">
+        <div>
+          <div className="font-semibold">📈 Forecast: this year and next</div>
+          <div className="text-xs muted">How much you'll make, tax to plan for, and when GST kicks in.</div>
+        </div>
+        <span className="text-brand-600">→</span>
+      </a>
+
       <Section title={`${m.fy.label} so far`}>
         <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
           <div><dt className="muted">Revenue</dt><dd><Money cents={m.fyPl.revenue} className="font-semibold" /></dd></div>

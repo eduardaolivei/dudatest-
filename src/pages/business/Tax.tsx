@@ -56,6 +56,14 @@ export default function BusinessTax() {
         }
       />
 
+      <a href="#/business/forecast" className="card flex items-center justify-between gap-3 hover:border-brand-500">
+        <div>
+          <div className="font-semibold">📈 Forecast for the year</div>
+          <div className="text-xs muted">Projected turnover, when you'd pass the $75k GST threshold, and how much tax to set aside.</div>
+        </div>
+        <span className="text-brand-600">→</span>
+      </a>
+
       {gst ? (
         <Section title="BAS — GST by quarter">
           <p className="mb-3 text-sm">

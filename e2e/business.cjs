@@ -151,6 +151,20 @@ async function addEntry(page, { kind, amount, desc, category, mirror }) {
     check('not GST registered: full amount is revenue', (await stat(p2, 'Revenue ·')) === '$500.00', await stat(p2, 'Revenue ·'));
     await p2.reload();
     check('business data persists', (await stat(p2, 'Revenue ·')) === '$500.00');
+
+    // Forecast: plan $7,000/month turnover → next FY $84,000 → GST warning + tax estimate
+    await p2.goto(URL + '#/business/forecast');
+    await p2.getByRole('tab', { name: 'Type our own plan' }).click();
+    await p2.getByLabel('Planned turnover per month').fill('7000');
+    await p2.getByLabel('Planned costs per month').fill('1500');
+    await p2.getByLabel('My yearly salary').fill('60000');
+    await p2.getByRole('button', { name: 'Save forecast settings' }).click();
+    check('forecast: next FY turnover', (await stat(p2, 'Turnover ·')) === '$84,000.00', await stat(p2, 'Turnover ·'));
+    check('forecast: GST threshold warning', await has(p2, 'above the'));
+    check('forecast: month GST kicks in', await has(p2, "you'd pass $75,000 around"));
+    check('forecast: tax estimate shown', await has(p2, 'Extra to plan for'));
+    const taxTxt = await stat(p2, 'Tax to plan for');
+    check('forecast: tax to plan for is a real amount', /^\$[1-9]/.test(taxTxt), taxTxt);
   } catch (e) {
     console.error(e); failures++;
   } finally {

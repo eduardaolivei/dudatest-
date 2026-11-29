@@ -25,6 +25,7 @@ const BusinessTransactions = lazy(() => import('./pages/business/Transactions'))
 const BusinessTax = lazy(() => import('./pages/business/Tax'));
 const BusinessSetup = lazy(() => import('./pages/business/Setup'));
 const BusinessJobs = lazy(() => import('./pages/business/Jobs'));
+const BusinessForecast = lazy(() => import('./pages/business/Forecast'));
 
 export default function App() {
   return (
@@ -54,6 +55,7 @@ export default function App() {
               <Route path="/business/tax" element={<BusinessTax />} />
               <Route path="/business/settings" element={<BusinessSetup />} />
               <Route path="/business/jobs" element={<BusinessJobs />} />
+              <Route path="/business/forecast" element={<BusinessForecast />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Suspense>

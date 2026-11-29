@@ -53,6 +53,7 @@ export function normalize(raw: unknown): AppData {
             subcategories: r.business.subcategories,
             removedCategories: r.business.removedCategories,
             jobs: Array.isArray(r.business.jobs) ? r.business.jobs : [],
+            forecast: r.business.forecast,
           },
         }
       : {}),
