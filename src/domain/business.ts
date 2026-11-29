@@ -1,4 +1,4 @@
-import type { AppData, BizAccount, BizTx, BusinessData, Cents, ISODate } from './types';
+import type { AppData, BizAccount, BizTx, BusinessData, Cents, ISODate, Job } from './types';
 import { addMonths, endOfMonth, fyRange, fyStartYear, inRange, monthKey, startOfMonth } from './dates';
 import { sum } from './money';
 
@@ -135,5 +135,84 @@ export function bizCategoriesFor(b: BusinessData, kind: 'income' | 'expense'): s
   const removed = new Set(b.removedCategories ?? []);
   return [...new Set([...base, ...(b.customCategories?.[kind] ?? [])])].filter((c) => !removed.has(c));
 }
-export const bizSubcategoriesFor = (b: BusinessData, category: string) => b.subcategories?.[category] ?? [];
+/** Ready-made subcategories (used until you change that category's list). */
+export const BIZ_DEFAULT_SUBCATEGORIES: Record<string, string[]> = {
+  Travel: ['Taxi / Uber', 'Parking', 'Tolls', 'Public transport'],
+  'Vehicle & fuel': ['Fuel', 'Servicing', 'Registration'],
+};
+export const bizSubcategoriesFor = (b: BusinessData, category: string) => b.subcategories?.[category] ?? BIZ_DEFAULT_SUBCATEGORIES[category] ?? [];
 export const isBuiltInBizCategory = (c: string) => BIZ_INCOME_CATEGORIES.includes(c) || BIZ_EXPENSE_CATEGORIES.includes(c);
+
+// ---------------------------------------------------------------------------
+// Job costing: what a job really earned, per hour
+// ---------------------------------------------------------------------------
+export const DEFAULT_KM_RATE_CENTS = 88; // ATO cents-per-km rate used for 2024–25; check the current year's rate
+const MATERIAL_CATS = ['Supplies & materials', 'Equipment & tools'];
+const TRAVEL_CATS = ['Vehicle & fuel', 'Travel'];
+export type JobCostGroup = 'materials' | 'travel' | 'other';
+export const jobCostGroup = (category: string): JobCostGroup => (MATERIAL_CATS.includes(category) ? 'materials' : TRAVEL_CATS.includes(category) ? 'travel' : 'other');
+
+export interface JobSummary {
+  revenue: Cents; // ex GST
+  materials: Cents; // ex GST
+  travel: Cents; // actual travel costs (taxi/Uber, fuel, parking, tolls), ex GST
+  kmCost: Cents; // km × rate (estimate)
+  other: Cents;
+  costs: Cents; // all of the above
+  profit: Cents;
+  tax: Cents; // suggested set-aside on this job's profit
+  net: Cents; // profit after tax set-aside
+  hours: number;
+  perHourGross: Cents | null; // revenue per hour
+  perHourNet: Cents | null; // what you really kept per hour
+  entries: BizTx[];
+}
+
+export function jobSummary(b: BusinessData, job: Job): JobSummary {
+  const entries = b.transactions.filter((t) => t.jobId === job.id);
+  const exGst = (t: BizTx) => t.amount - t.gst;
+  const revenue = sum(entries.filter((t) => t.kind === 'income').map(exGst));
+  const costTx = entries.filter((t) => t.kind === 'expense');
+  const by = (g: JobCostGroup) => sum(costTx.filter((t) => jobCostGroup(t.category) === g).map(exGst));
+  const materials = by('materials');
+  const travel = by('travel');
+  const other = by('other');
+  const kmCost = Math.round((job.km ?? 0) * (b.profile.kmRateCents ?? DEFAULT_KM_RATE_CENTS));
+  const costs = materials + travel + other + kmCost;
+  const profit = revenue - costs;
+  const tax = Math.max(0, Math.round((profit * b.profile.taxReservePercent) / 100));
+  const net = profit - tax;
+  const hours = job.minutes / 60;
+  return {
+    revenue, materials, travel, kmCost, other, costs, profit, tax, net, hours,
+    perHourGross: hours > 0 ? Math.round(revenue / hours) : null,
+    perHourNet: hours > 0 ? Math.round(net / hours) : null,
+    entries,
+  };
+}
+
+/** Totals over several jobs, with the average earned per hour. */
+export function jobsTotals(b: BusinessData, jobs: Job[]) {
+  const list = jobs.map((j) => jobSummary(b, j));
+  const hours = list.reduce((a, s) => a + s.hours, 0);
+  const revenue = sum(list.map((s) => s.revenue));
+  const net = sum(list.map((s) => s.net));
+  return {
+    count: jobs.length,
+    hours,
+    revenue,
+    costs: sum(list.map((s) => s.costs)),
+    profit: sum(list.map((s) => s.profit)),
+    net,
+    perHourGross: hours > 0 ? Math.round(revenue / hours) : null,
+    perHourNet: hours > 0 ? Math.round(net / hours) : null,
+  };
+}
+
+export const jobsInRange = (b: BusinessData, r: BizRange) => (b.jobs ?? []).filter((j) => inRange(j.date, r.start, r.end));
+
+export function formatHours(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return m ? `${h}h ${String(m).padStart(2, '0')}m` : `${h}h`;
+}

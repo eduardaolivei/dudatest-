@@ -11,8 +11,8 @@ import { addMonths } from '../domain/dates';
 import { splitCents } from '../domain/money';
 import { budgetKey, isBuiltInSubcategory } from '../domain/categories';
 import { uid } from './id';
-import type { BizAccount, BizTx, BusinessData, BusinessProfile } from '../domain/types';
-import { emptyBusiness } from '../domain/business';
+import type { BizAccount, BizTx, BusinessData, BusinessProfile, Job } from '../domain/types';
+import { bizSubcategoriesFor, emptyBusiness } from '../domain/business';
 
 // Pure "reducer-style" functions: (data, args) => new data. Never mutate.
 
@@ -458,11 +458,11 @@ export function renameBizCategory(data: AppData, kind: 'income' | 'expense', fro
 
 export function addBizSubcategory(data: AppData, category: string, name: string): AppData {
   const n = name.trim();
-  return withBiz(data, (b) => ({ ...b, subcategories: { ...(b.subcategories ?? {}), [category]: [...new Set([...(b.subcategories?.[category] ?? []), n])] } }));
+  return withBiz(data, (b) => ({ ...b, subcategories: { ...(b.subcategories ?? {}), [category]: [...new Set([...bizSubcategoriesFor(b, category), n])] } }));
 }
 
 export function removeBizSubcategory(data: AppData, category: string, name: string): AppData {
-  return withBiz(data, (b) => ({ ...b, subcategories: { ...(b.subcategories ?? {}), [category]: (b.subcategories?.[category] ?? []).filter((x) => x !== name) } }));
+  return withBiz(data, (b) => ({ ...b, subcategories: { ...(b.subcategories ?? {}), [category]: bizSubcategoriesFor(b, category).filter((x) => x !== name) } }));
 }
 
 export function renameBizSubcategory(data: AppData, category: string, from: string, to: string): AppData {
@@ -472,4 +472,26 @@ export function renameBizSubcategory(data: AppData, category: string, from: stri
     ...b,
     transactions: b.transactions.map((t) => (t.category === category && t.subcategory === from ? { ...t, subcategory: n } : t)),
   }));
+}
+
+// ---------------------------------------------------------------------------
+// Jobs
+// ---------------------------------------------------------------------------
+export function upsertJob(data: AppData, job: Job): AppData {
+  return withBiz(data, (b) => {
+    const jobs = b.jobs ?? [];
+    return { ...b, jobs: jobs.some((j) => j.id === job.id) ? jobs.map((j) => (j.id === job.id ? job : j)) : [...jobs, job] };
+  });
+}
+
+/** Delete a job. Its income and costs stay in the business, just no longer linked to the job. */
+export function removeJob(data: AppData, id: string): AppData {
+  return {
+    ...withBiz(data, (b) => ({
+      ...b,
+      jobs: (b.jobs ?? []).filter((j) => j.id !== id),
+      transactions: b.transactions.map((t) => (t.jobId === id ? { ...t, jobId: undefined } : t)),
+    })),
+    deletedIds: tombstone(data, [id]),
+  };
 }

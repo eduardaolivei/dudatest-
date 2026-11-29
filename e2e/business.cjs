@@ -104,6 +104,28 @@ async function addEntry(page, { kind, amount, desc, category, mirror }) {
     await page.waitForTimeout(300);
     check('deleting drawing removes household income', (await stat(page, 'Income this month')) === '$0.00');
 
+    // Job costing: 3h job, charged $330 (incl GST), $55 materials, $22 taxi, 10 km → kept $55.30/h
+    await page.goto(URL + '#/business/jobs');
+    await page.getByRole('button', { name: '+ New job' }).click();
+    await page.getByLabel('Job name').fill('Bond clean – Bondi');
+    await page.getByLabel('Hours').fill('3');
+    await page.getByLabel('Km driven').fill('10');
+    await page.getByLabel('Amount charged').fill('330');
+    await page.getByLabel('Materials cost').fill('55');
+    await page.getByLabel('Travel cost').fill('22');
+    await page.getByRole('button', { name: 'Add job' }).click();
+    check('job detail opens', await has(page, 'What you really kept'));
+    check('job: kept per hour', await has(page, '$55.30/h'));
+    check('job: earned per hour', await has(page, '$100.00/h'));
+    await page.getByRole('button', { name: '+ Other cost' }).click();
+    await page.getByRole('dialog').getByLabel('Business amount').fill('11');
+    await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+    check('extra cost updates the job', await has(page, '$52.80/h')); // (300-50-20-8.80-10)=211.20 ×0.75=158.40 ÷3
+    await page.keyboard.press('Escape');
+    check('jobs list shows the job', await has(page, 'Bond clean – Bondi'));
+    await page.goto(URL + '#/business');
+    check('overview shows kept per hour', await has(page, 'Kept per hour (jobs)'));
+
     // If the mode setting got lost (e.g. overwritten by an older app version), Business still shows
     await page.evaluate(() => { const k = 'our-money-dashboard:data:v1'; const d = JSON.parse(localStorage.getItem(k)); delete d.settings.appMode; localStorage.setItem(k, JSON.stringify(d)); });
     await page.goto(URL + '#/business'); await page.reload();

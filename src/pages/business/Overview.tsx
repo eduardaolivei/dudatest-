@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useStore } from '../../store/StoreContext';
-import { basQuarter, bizCash, bizMonthlySeries, costsByCategory, fyOf, profitAndLoss } from '../../domain/business';
+import { basQuarter, bizCash, bizMonthlySeries, costsByCategory, formatHours, fyOf, jobsInRange, jobsTotals, profitAndLoss } from '../../domain/business';
+import { formatMoney } from '../../domain/money';
 import { endOfMonth, formatDate, monthKey, monthLabel, startOfMonth } from '../../domain/dates';
 import { Empty, Money, PageHeader, Section, Stat } from '../../components/ui';
 import { CategoryChart, IncomeExpenseChart } from '../../components/charts';
@@ -26,6 +27,7 @@ export default function BusinessOverview() {
       cash: bizCash(b),
       series: bizMonthlySeries(b, month, 6),
       cats: costsByCategory(b, r),
+      jobs: jobsTotals(b, jobsInRange(b, r)),
     };
   }, [b, month]);
   if (!b || !m) return <BusinessStart />;
@@ -55,6 +57,14 @@ export default function BusinessOverview() {
         {p.gstRegistered && <Stat label={`GST to pay · ${m.q.label.split(' ')[0]}`} value={m.qPl.gstNet} tone={m.qPl.gstNet > 0 ? 'warn' : 'good'} icon="calendar" hint={`BAS due ${formatDate(m.q.due)}`} />}
         <Stat label={`Profit · ${m.fy.label}`} value={m.fyPl.profit} tone={m.fyPl.profit >= 0 ? 'good' : 'bad'} icon="chart" hint="Financial year so far" />
         <Stat label="Owner drawings (month)" value={m.pl.drawings} icon="swap" hint="Not a business cost" />
+        <Stat
+          label="Kept per hour (jobs)"
+          value={0}
+          display={m.jobs.perHourNet === null ? '—' : `${formatMoney(m.jobs.perHourNet)}/h`}
+          tone={m.jobs.perHourNet !== null && m.jobs.perHourNet < 0 ? 'bad' : 'good'}
+          icon="bag"
+          hint={m.jobs.count ? <Link className="text-brand-600" to="/business/jobs">{m.jobs.count} job{m.jobs.count === 1 ? '' : 's'} · {formatHours(Math.round(m.jobs.hours * 60))} →</Link> : <Link className="text-brand-600" to="/business/jobs">Add your first job →</Link>}
+        />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">

@@ -146,6 +146,7 @@ export interface BusinessProfile {
   structure: BizStructure;
   gstRegistered: boolean;
   taxReservePercent: number; // % of profit to set aside for tax (agree it with your accountant)
+  kmRateCents?: number; // vehicle cost per km for job estimates (e.g. ATO cents-per-km rate)
 }
 
 export interface BizAccount {
@@ -174,7 +175,21 @@ export interface BizTx {
   paymentMethod?: string;
   notes?: string;
   householdTxId?: string; // drawing mirrored as household income
+  jobId?: string; // linked to a job
   subcategory?: string;
+  demo?: boolean;
+  createdAt: string;
+}
+
+/** One piece of work (a clean, a client visit…), to see what it really earned per hour. */
+export interface Job {
+  id: string;
+  name: string;
+  client?: string;
+  date: ISODate;
+  minutes: number; // time spent (incl. travel if you want it counted)
+  km?: number; // km driven for this job (optional estimate of vehicle cost)
+  notes?: string;
   demo?: boolean;
   createdAt: string;
 }
@@ -186,6 +201,7 @@ export interface BusinessData {
   customCategories?: { income: string[]; expense: string[] }; // our own business categories
   subcategories?: Record<string, string[]>; // per business category
   removedCategories?: string[]; // hidden business categories (built-in or ours)
+  jobs?: Job[];
 }
 
 export interface AppData {

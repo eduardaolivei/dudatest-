@@ -19,6 +19,7 @@ export const NAV = [
 
 export const BIZ_NAV = [
   { to: '/business', label: 'Overview', icon: 'chart' },
+  { to: '/business/jobs', label: 'Jobs', icon: 'bag' },
   { to: '/business/transactions', label: 'Activity', icon: 'list' },
   { to: '/business/tax', label: 'Tax & BAS', icon: 'calendar' },
   { to: '/business/settings', label: 'Setup', icon: 'settings' },

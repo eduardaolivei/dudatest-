@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/StoreContext';
 import type { BizAccount, BizStructure } from '../../domain/types';
-import { bizAccountBalance } from '../../domain/business';
+import { DEFAULT_KM_RATE_CENTS, bizAccountBalance } from '../../domain/business';
 import { centsToInput, parseMoney } from '../../domain/money';
 import { disableBusiness, removeBizAccount, updateBizProfile, upsertBizAccount } from '../../store/actions';
 import { uid } from '../../store/id';
@@ -89,14 +89,17 @@ function ProfileForm() {
   const [structure, setStructure] = useState<BizStructure>(p.structure);
   const [gst, setGst] = useState(p.gstRegistered);
   const [pct, setPct] = useState(String(p.taxReservePercent));
+  const [km, setKm] = useState(((p.kmRateCents ?? DEFAULT_KM_RATE_CENTS) / 100).toFixed(2));
   const [err, setErr] = useState('');
   function save(e: FormEvent) {
     e.preventDefault();
     const n = Number(pct);
     if (!name.trim()) return setErr('Business name is required');
     if (!(n >= 0 && n <= 60)) return setErr('Tax set-aside must be between 0 and 60%');
+    const kmc = Math.round(Number(km) * 100);
+    if (!(kmc >= 0 && kmc <= 500)) return setErr('Cost per km must be between $0.00 and $5.00');
     setErr('');
-    update((d) => updateBizProfile(d, { name: name.trim(), structure, gstRegistered: gst, taxReservePercent: n }), 'Business details saved');
+    update((d) => updateBizProfile(d, { name: name.trim(), structure, gstRegistered: gst, taxReservePercent: n, kmRateCents: kmc }), 'Business details saved');
   }
   return (
     <form onSubmit={save}>
@@ -113,11 +116,12 @@ function ProfileForm() {
             </select>
           </Field>
           <Field label="Set aside for tax (% of profit)"><input className="input" inputMode="decimal" value={pct} onChange={(e) => setPct(e.target.value)} aria-label="Tax set-aside percent" /></Field>
+          <Field label="Vehicle cost per km (for jobs)"><input className="input" inputMode="decimal" value={km} onChange={(e) => setKm(e.target.value)} aria-label="Cost per km" /></Field>
           <label className="flex items-center gap-2 self-end pb-2 text-sm">
             <input type="checkbox" checked={gst} onChange={(e) => setGst(e.target.checked)} aria-label="Registered for GST" /> Registered for GST
           </label>
         </div>
-        <p className="mt-2 text-xs muted">Not sure about the % or GST? Ask your accountant — many sole traders set aside 20–30% of profit.</p>
+        <p className="mt-2 text-xs muted">The cost per km is used to estimate travel on each job (the ATO cents-per-km rate was $0.88 for 2024–25 — check the current rate). Not sure about the % or GST? Ask your accountant — many sole traders set aside 20–30% of profit.</p>
         <button className="btn-primary mt-3">Save details</button>
       </Section>
     </form>

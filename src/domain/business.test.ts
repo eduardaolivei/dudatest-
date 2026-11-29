@@ -83,3 +83,41 @@ describe('business module', () => {
     expect(mergeData(m, deleted).business!.transactions.map((t) => t.id)).toEqual(['inv1']);
   });
 });
+
+describe('job costing', () => {
+  it('what a 3-hour job really earned per hour', async () => {
+    const { upsertJob, removeJob } = await import('../store/actions');
+    const { jobSummary, jobsTotals, formatHours } = await import('./business');
+    let d = enableBusiness(emptyData(), 'Purify');
+    d = updateBizProfile(d, { ...d.business!.profile, gstRegistered: true, taxReservePercent: 25, kmRateCents: 88 });
+    d = upsertJob(d, { id: 'j1', name: 'Bond clean – Bondi', date: '2026-11-20', minutes: 180, km: 10, createdAt: '' });
+    d = saveBizTx(d, tx({ kind: 'income', amount: 33000, gst: 3000, jobId: 'j1' }));
+    d = saveBizTx(d, tx({ kind: 'expense', amount: 5500, gst: 500, category: 'Supplies & materials', jobId: 'j1' }));
+    d = saveBizTx(d, tx({ kind: 'expense', amount: 2200, gst: 200, category: 'Travel', subcategory: 'Taxi / Uber', jobId: 'j1' }));
+    d = saveBizTx(d, tx({ kind: 'expense', amount: 9999, gst: 0, category: 'Insurance' })); // not part of this job
+    const s = jobSummary(d.business!, d.business!.jobs![0]);
+    expect(s.revenue).toBe(30000); // $300 ex GST
+    expect(s.materials).toBe(5000);
+    expect(s.travel).toBe(2000);
+    expect(s.kmCost).toBe(880); // 10 km × 88c
+    expect(s.costs).toBe(7880);
+    expect(s.profit).toBe(22120);
+    expect(s.tax).toBe(5530);
+    expect(s.net).toBe(16590);
+    expect(s.perHourGross).toBe(10000); // $100/h
+    expect(s.perHourNet).toBe(5530); // $55.30/h really kept
+    expect(formatHours(180)).toBe('3h');
+    expect(formatHours(95)).toBe('1h 35m');
+    // a second job: totals and average per hour
+    d = upsertJob(d, { id: 'j2', name: 'Office clean', date: '2026-11-21', minutes: 60, createdAt: '' });
+    d = saveBizTx(d, tx({ kind: 'income', amount: 11000, gst: 1000, jobId: 'j2' }));
+    const t = jobsTotals(d.business!, d.business!.jobs!);
+    expect(t.hours).toBe(4);
+    expect(t.revenue).toBe(40000);
+    expect(t.perHourGross).toBe(10000);
+    // deleting a job keeps its entries in the business
+    d = removeJob(d, 'j1');
+    expect(d.business!.transactions.filter((x) => x.kind === 'income')).toHaveLength(2);
+    expect(d.business!.transactions.some((x) => x.jobId === 'j1')).toBe(false);
+  });
+});

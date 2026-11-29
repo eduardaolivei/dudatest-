@@ -12,14 +12,22 @@ import { ConfirmButton, Field, Modal, Segmented } from './ui';
 const KIND_LABEL: Record<BizTxKind, string> = { income: 'Income', expense: 'Cost', drawing: 'Owner drawing', contribution: 'Owner money in' };
 
 /** Add or edit one business entry. GST is worked out from the GST-inclusive amount (1/11). */
-export function BizTxForm({ initial, onDone }: { initial?: BizTx; onDone: () => void }) {
+export interface BizPreset {
+  kind?: BizTxKind;
+  category?: string;
+  subcategory?: string;
+  jobId?: string;
+  description?: string;
+}
+
+export function BizTxForm({ initial, onDone, preset }: { initial?: BizTx; onDone: () => void; preset?: BizPreset }) {
   const { data, update, personName } = useStore();
   const b = data.business!;
   const gstOn = b.profile.gstRegistered;
-  const [kind, setKind] = useState<BizTxKind>(initial?.kind ?? 'expense');
+  const [kind, setKind] = useState<BizTxKind>(initial?.kind ?? preset?.kind ?? 'expense');
   const [amount, setAmount] = useState(initial ? centsToInput(initial.amount) : '');
-  const [description, setDescription] = useState(initial?.description ?? '');
-  const [category, setCategory] = useState(initial?.category ?? 'Supplies & materials');
+  const [description, setDescription] = useState(initial?.description ?? preset?.description ?? '');
+  const [category, setCategory] = useState(initial?.category ?? preset?.category ?? (preset?.kind === 'income' ? 'Services' : 'Supplies & materials'));
   const [date, setDate] = useState(initial?.date ?? today());
   const [accountId, setAccountId] = useState(initial?.accountId ?? b.accounts[0]?.id ?? '');
   const [party, setParty] = useState(initial?.party ?? '');
@@ -37,7 +45,9 @@ export function BizTxForm({ initial, onDone }: { initial?: BizTx; onDone: () => 
 
   const cats = kind === 'income' || kind === 'expense' ? bizCategoriesFor(b, kind) : [];
   const [newCat, setNewCat] = useState<string | null>(null);
-  const [subcategory, setSubcategory] = useState(initial?.subcategory ?? '');
+  const [subcategory, setSubcategory] = useState(initial?.subcategory ?? preset?.subcategory ?? '');
+  const [jobId, setJobId] = useState(initial?.jobId ?? preset?.jobId ?? '');
+  const jobs = [...(b.jobs ?? [])].sort((x, y) => y.date.localeCompare(x.date)).slice(0, 50);
   const [newSub, setNewSub] = useState<string | null>(null);
   const subs = bizSubcategoriesFor(b, category);
   const cents = parseMoney(amount);
@@ -82,6 +92,7 @@ export function BizTxForm({ initial, onDone }: { initial?: BizTx; onDone: () => 
       date,
       category: finalCat,
       subcategory: kind === 'income' || kind === 'expense' ? finalSub : undefined,
+      jobId: (kind === 'income' || kind === 'expense') && jobId ? jobId : undefined,
       accountId: accountId || undefined,
       party: party.trim() || undefined,
       paymentMethod: paymentMethod || undefined,
@@ -170,6 +181,14 @@ export function BizTxForm({ initial, onDone }: { initial?: BizTx; onDone: () => 
             {b.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </Field>
+        {(kind === 'income' || kind === 'expense') && jobs.length > 0 && (
+          <Field label="Job (optional)">
+            <select className="input" value={jobId} onChange={(e) => setJobId(e.target.value)} aria-label="Job">
+              <option value="">— not linked —</option>
+              {jobs.map((j) => <option key={j.id} value={j.id}>{j.name} · {j.date.slice(8, 10)}/{j.date.slice(5, 7)}</option>)}
+            </select>
+          </Field>
+        )}
         {(kind === 'income' || kind === 'expense') && (
           <Field label={kind === 'income' ? 'Client' : 'Supplier'}><input className="input" value={party} onChange={(e) => setParty(e.target.value)} aria-label="Client or supplier" /></Field>
         )}
