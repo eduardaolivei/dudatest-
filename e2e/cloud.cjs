@@ -15,7 +15,8 @@ const check = (n, c, x = '') => { console.log(`${c ? '✓' : '✗'} ${n}${x ? ' 
 const users = {}; // email -> {id, password}
 const tokens = {}; // token -> userId
 const households = []; // {id,name,invite_code,data,version,members:[]}
-const snapshots = []; // {id, household_id, data, version, created_at}
+const snapshots = [];
+let dbReady = true; // false = brand-new Supabase project without our tables // {id, household_id, data, version, created_at}
 function jwt(uid, email) {
   const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
   return `${b({ alg: 'HS256', typ: 'JWT' })}.${b({ sub: uid, email, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`;
@@ -51,6 +52,7 @@ async function handle(route) {
     if (!uid) return json(401, { message: 'JWT required' });
     const mine = households.filter((h) => h.members.includes(uid));
     const row = (h) => ({ id: h.id, name: h.name, invite_code: h.invite_code, data: h.data, version: h.version });
+    if (!dbReady && p.startsWith('/rest/v1/')) return json(404, { code: 'PGRST202', message: 'Could not find the function public.create_household(p_data, p_name) in the schema cache' });
     if (p === '/rest/v1/rpc/create_household') {
       const h = { id: crypto.randomUUID(), name: body.p_name, invite_code: crypto.randomBytes(5).toString('hex').toUpperCase(), data: body.p_data, version: 1, members: [uid] };
       households.push(h);
@@ -224,6 +226,22 @@ async function setupCloud(page, email, mode) {
     await pat.page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await pat.page.waitForTimeout(2000);
     check('other phone gets the restored version', (await pat.page.getByText('Coffee by Duda').count()) === 0);
+
+    // A friend's brand-new Supabase project (no tables yet) gets the one-tap setup helper
+    dbReady = false;
+    const fresh = await browserFor(browser);
+    await fresh.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await setupCloud(fresh.page, 'fresh@example.com');
+    await fresh.page.getByRole('button', { name: 'Create', exact: true }).click();
+    check('empty database → setup helper shown', await has(fresh.page, 'One-time database setup'));
+    await fresh.page.getByRole('button', { name: 'Copy setup script' }).click();
+    const copied = await fresh.page.evaluate(() => navigator.clipboard.readText());
+    check('setup script copied', copied.includes('create table if not exists public.households') && copied.includes('household_snapshots'));
+    check('link to the SQL editor', (await fresh.page.getByRole('link', { name: /Open SQL Editor/ }).getAttribute('href')) === 'https://supabase.com/dashboard/project/testproject/sql/new');
+    dbReady = true;
+    await fresh.page.getByRole('button', { name: 'Create', exact: true }).click();
+    check('works once the script has run', await has(fresh.page, 'Invite code — share it with your partner'));
+    duda.errors.push(...fresh.errors);
 
     // Mistake: a person taps Create instead of Join, then fixes it with the partner's code
     const oops = await browserFor(browser);

@@ -1,5 +1,8 @@
 # Our Money Dashboard
 
+> **Want your own copy?** Follow [`docs/AMIGOS.md`](docs/AMIGOS.md) (Portuguese, ~15 minutes, no coding):
+> one-click deploy to Vercel + your own Supabase database, so your data is only yours.
+
 A personal & couple finance app for a household in Australia (AUD, DD/MM/YYYY,
 July–June financial year). Built with React, TypeScript, Tailwind CSS and Recharts.
 Installable on iPhone as a Progressive Web App.
@@ -13,6 +16,7 @@ npm test           # 25 unit tests for the financial calculations
 npm run build      # type-check + production build into dist/
 npm run e2e        # browser test of the main flows (needs `npm run build` first)
 npm run e2e:cloud  # two-browser cloud sync test against a fake Supabase API
+npm run e2e:business # business module (household + business, and business-only)
 npm run preview    # serve the production build → http://localhost:4173
 ```
 
@@ -31,6 +35,8 @@ npm run preview    # serve the production build → http://localhost:4173
 | **Income & Recurring** | Salaries / rent / subscriptions (weekly → yearly), expected vs received |
 | **Reports** | Monthly, weekly, income statement, breakdown, cards, savings, Australian FY, month-vs-month, couple — CSV + PDF |
 | **Money Assistant** | Answers questions from your data only; smart alerts |
+| **Business** | Optional module: income, operating costs, GST/BAS by quarter, FY profit & loss, tax set-aside, owner drawings (linked to household income). Business-only mode for people without the household side |
+| **Categories** | Add, rename or remove subcategories |
 | **Settings** | Names, light/dark/auto, backup/restore JSON, CSV export, demo data, erase |
 
 The **+** button (bottom-right on mobile) opens *Add Transaction* with shortcuts for
