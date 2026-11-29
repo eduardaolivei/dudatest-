@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useStore } from '../../store/StoreContext';
 import type { BizAccount, BizStructure } from '../../domain/types';
 import { DEFAULT_KM_RATE_CENTS, bizAccountBalance } from '../../domain/business';
-import { centsToInput, parseMoney } from '../../domain/money';
+import { centsToInput, formatMoney, parseMoney } from '../../domain/money';
+import { bracketsFor, rulesOf } from '../../domain/tax';
+import { fyStartYear, today } from '../../domain/dates';
 import { disableBusiness, removeBizAccount, updateBizProfile, upsertBizAccount } from '../../store/actions';
 import { uid } from '../../store/id';
 import { ConfirmButton, Field, Modal, Money, PageHeader, Section } from '../../components/ui';
@@ -41,6 +43,8 @@ export default function BusinessSetup() {
           </ul>
         )}
       </Section>
+
+      <TaxRulesForm key={JSON.stringify(p.rules ?? {})} />
 
       <Section title="Categories">
         <p className="mb-2 text-sm muted">Create your own income and cost categories, with subcategories (e.g. Supplies → Bunnings, Microfibre).</p>
@@ -150,5 +154,73 @@ function AccountForm({ initial, onSave, onDelete }: { initial?: BizAccount; onSa
       <p className="text-xs muted">🔒 Never store BSB or account numbers — a nickname is enough.</p>
       <div className="flex gap-2"><button className="btn-primary flex-1">Save</button>{onDelete && <ConfirmButton onConfirm={onDelete} />}</div>
     </form>
+  );
+}
+
+/** Editable tax rules — defaults are Australian; change them if the ATO changes the rules. */
+function TaxRulesForm() {
+  const { data, update } = useStore();
+  const p = data.business!.profile;
+  const rules = rulesOf(p.rules);
+  const fy = fyStartYear(today());
+  const defaults = bracketsFor(fy).map((b) => ({ from: String(b.from), rate: String(Math.round(b.rate * 1000) / 10) }));
+  const [open, setOpen] = useState(false);
+  const [gst, setGst] = useState(String(rules.gstThreshold / 100));
+  const [medicare, setMedicare] = useState(String(rules.medicarePct));
+  const [company, setCompany] = useState(String(rules.companyRatePct));
+  const [rows, setRows] = useState(p.rules?.brackets?.length ? p.rules.brackets.map((b) => ({ from: String(b.from), rate: String(b.ratePct) })) : defaults);
+  const [err, setErr] = useState('');
+  const custom = !!p.rules?.brackets?.length;
+
+  function save(e: FormEvent) {
+    e.preventDefault();
+    const g = Number(gst), m = Number(medicare), c = Number(company);
+    if (!(g >= 0 && g <= 10_000_000)) return setErr('GST threshold looks wrong');
+    if (!(m >= 0 && m <= 10) || !(c >= 0 && c <= 60)) return setErr('Check the percentages');
+    const brackets = rows.map((r) => ({ from: Number(r.from), ratePct: Number(r.rate) }));
+    if (brackets.some((b) => !(b.from >= 0) || !(b.ratePct >= 0 && b.ratePct <= 100))) return setErr('Each bracket needs a starting amount and a rate between 0 and 100%');
+    const same = JSON.stringify(brackets) === JSON.stringify(defaults.map((d) => ({ from: Number(d.from), ratePct: Number(d.rate) })));
+    setErr('');
+    update((d) => updateBizProfile(d, { ...d.business!.profile, rules: { gstThreshold: Math.round(g * 100), medicarePct: m, companyRatePct: c, brackets: same ? undefined : brackets } }), 'Tax rules saved');
+    setOpen(false);
+  }
+
+  return (
+    <Section title="Tax rules (editable)" action={!open && <button className="btn-secondary text-xs" onClick={() => setOpen(true)}>Edit</button>}>
+      {!open ? (
+        <p className="text-sm muted">
+          GST threshold {formatMoney(rules.gstThreshold, { short: true })} · Medicare levy {rules.medicarePct}% · company tax {rules.companyRatePct}% · income tax brackets: {custom ? 'your own' : `Australian FY ${fy}–${String(fy + 1).slice(2)}`}. These start with the Australian rules; change them if the ATO changes them.
+        </p>
+      ) : (
+        <form onSubmit={save} className="space-y-3" noValidate>
+          {err && <p className="text-sm text-red-600" role="alert">{err}</p>}
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="GST registration threshold ($)"><input className="input" inputMode="decimal" value={gst} onChange={(e) => setGst(e.target.value)} aria-label="GST threshold" /></Field>
+            <Field label="Medicare levy (%)"><input className="input" inputMode="decimal" value={medicare} onChange={(e) => setMedicare(e.target.value)} aria-label="Medicare percent" /></Field>
+            <Field label="Company tax rate (%)"><input className="input" inputMode="decimal" value={company} onChange={(e) => setCompany(e.target.value)} aria-label="Company tax percent" /></Field>
+          </div>
+          <div>
+            <span className="label">Individual income tax brackets (income from $ → rate %)</span>
+            <ul className="space-y-2">
+              {rows.map((r, i) => (
+                <li key={i} className="flex items-center gap-2">
+                  <span className="text-xs muted">from $</span>
+                  <input className="input w-28 py-1.5" inputMode="numeric" value={r.from} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, from: e.target.value } : x)))} aria-label={`Bracket ${i + 1} from`} />
+                  <input className="input w-20 py-1.5" inputMode="decimal" value={r.rate} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, rate: e.target.value } : x)))} aria-label={`Bracket ${i + 1} rate`} />
+                  <span className="text-xs muted">%</span>
+                  {rows.length > 1 && <button type="button" className="btn-ghost p-1 text-xs" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label={`Remove bracket ${i + 1}`}>✕</button>}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button" className="btn-secondary text-xs" onClick={() => setRows([...rows, { from: '', rate: '' }])}>+ Add bracket</button>
+              <button type="button" className="btn-ghost text-xs" onClick={() => { setRows(defaults); setGst('75000'); setMedicare('2'); setCompany('25'); }}>Reset to Australian defaults</button>
+            </div>
+          </div>
+          <p className="text-xs muted">Used by the Forecast. With the Australian defaults, the brackets follow each financial year automatically (15% bracket in 2026–27, 14% from 2027–28).</p>
+          <div className="flex gap-2"><button className="btn-primary flex-1">Save tax rules</button><button type="button" className="btn-secondary" onClick={() => setOpen(false)}>Cancel</button></div>
+        </form>
+      )}
+    </Section>
   );
 }

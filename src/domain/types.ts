@@ -147,6 +147,16 @@ export interface BusinessProfile {
   gstRegistered: boolean;
   taxReservePercent: number; // % of profit to set aside for tax (agree it with your accountant)
   kmRateCents?: number; // vehicle cost per km for job estimates (e.g. ATO cents-per-km rate)
+  rules?: TaxRules; // editable tax settings (defaults = Australian rules)
+  accountantNotes?: string; // our accountant's recommendations, shown on Forecast and Tax & BAS
+}
+
+/** Editable rules so the app stays right when the ATO changes them. */
+export interface TaxRules {
+  gstThreshold: Cents;
+  medicarePct: number;
+  companyRatePct: number;
+  brackets?: { from: number; ratePct: number }[]; // custom individual tax brackets (dollars, %); empty = Australian default
 }
 
 export interface BizAccount {
@@ -201,6 +211,10 @@ export interface ForecastSettings {
   planRevenueMonthly: Cents; // ex GST, for 'plan'
   planCostsMonthly: Cents; // ex GST, for 'plan'
   growthPct: number; // expected growth for next financial year
+  taxMethod?: 'rate' | 'tables'; // simple % per person (default) or full Australian tax tables
+  personRates?: { me: number; patrick: number }; // % of each person's profit share to set aside
+  lastYearIncome?: { me: Cents; patrick: Cents }; // total taxable income last year (helper to suggest the %)
+  medicareExempt?: { me: boolean; patrick: boolean }; // Medicare Entitlement Statement (e.g. temporary visa) → no Medicare levy
   includeSalaries?: boolean; // add TFN salaries for a more accurate estimate (off = business only)
   salaries: { me: Cents; patrick: Cents }; // yearly salary BEFORE tax (TFN jobs)
   share: { me: number; patrick: number }; // % of business profit taxed in each person's name

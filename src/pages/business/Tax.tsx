@@ -6,6 +6,7 @@ import { Money, PageHeader, Section } from '../../components/ui';
 import { Icon } from '../../components/Icon';
 import { downloadCSV } from '../../components/exporters';
 import { BusinessStart } from './Start';
+import { AccountantNotes } from './Forecast';
 
 export default function BusinessTax() {
   const { data, month } = useStore();
@@ -99,9 +100,11 @@ export default function BusinessTax() {
         </Section>
       ) : (
         <Section title="GST">
-          <p className="text-sm muted">You're set as <b>not registered for GST</b>. If your turnover reaches $75,000 a year you generally need to register — check with your accountant. You can switch GST on in Setup.</p>
+          <p className="text-sm muted">You're set as <b>not registered for GST</b>. If your turnover reaches the GST threshold ($75,000 a year by default) you generally need to register — check with your accountant. You can switch GST on in Setup.</p>
         </Section>
       )}
+
+      <AccountantNotes />
 
       <Section
         title={`Profit & loss — ${m.fy.label}`}

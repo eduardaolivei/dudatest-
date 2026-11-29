@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyData } from '../store/storage';
 import { enableBusiness, saveBizTx, saveForecastSettings } from '../store/actions';
 import { defaultForecast, forecastFY } from './forecast';
-import { individualTax } from './tax';
+import { individualTax, suggestedRatePct } from './tax';
 import type { AppData, BizTx } from './types';
 
 const tx = (p: Partial<BizTx> & Pick<BizTx, 'kind' | 'amount' | 'date'>): BizTx => ({ id: Math.random().toString(36).slice(2), gst: 0, description: 'x', category: 'Services', createdAt: '', ...p });
@@ -38,7 +38,7 @@ describe('yearly forecast', () => {
 
   it('sole trader: extra tax = tax on salary + profit − tax on salary alone', () => {
     let d = biz();
-    d = saveForecastSettings(d, { ...defaultForecast(), includeSalaries: true, salaries: { me: 6000000, patrick: 0 }, share: { me: 100, patrick: 0 } });
+    d = saveForecastSettings(d, { ...defaultForecast(), taxMethod: 'tables', includeSalaries: true, salaries: { me: 6000000, patrick: 0 }, share: { me: 100, patrick: 0 } });
     const f = forecastFY(d.business!, 2027, REF);
     expect(f.profit).toBe(12 * 400000); // $48,000
     const expected = individualTax(6000000 + 4800000, 2027).total - individualTax(6000000, 2027).total;
@@ -46,9 +46,9 @@ describe('yearly forecast', () => {
     expect(f.tax.perWeek).toBe(Math.round(expected / 52));
   });
 
-  it('business only (default): salaries are ignored even if typed', () => {
+  it('tax tables, business only: salaries are ignored even if typed', () => {
     let d = biz();
-    d = saveForecastSettings(d, { ...defaultForecast(), salaries: { me: 6000000, patrick: 0 }, share: { me: 100, patrick: 0 } });
+    d = saveForecastSettings(d, { ...defaultForecast(), taxMethod: 'tables', salaries: { me: 6000000, patrick: 0 }, share: { me: 100, patrick: 0 } });
     const f = forecastFY(d.business!, 2027, REF);
     expect(f.tax.includeSalaries).toBe(false);
     expect(f.tax.totalExtra).toBe(individualTax(4800000, 2027).total);
@@ -56,7 +56,7 @@ describe('yearly forecast', () => {
 
   it('partnership split and company tax', () => {
     let d = biz();
-    d = saveForecastSettings(d, { ...defaultForecast(), salaries: { me: 5000000, patrick: 7000000 }, share: { me: 50, patrick: 50 } });
+    d = saveForecastSettings(d, { ...defaultForecast(), taxMethod: 'tables', salaries: { me: 5000000, patrick: 7000000 }, share: { me: 50, patrick: 50 } });
     const f = forecastFY(d.business!, 2027, REF);
     expect(f.tax.people.map((p) => p.businessShare)).toEqual([2400000, 2400000]);
     d.business!.profile.structure = 'company';
@@ -70,5 +70,41 @@ describe('yearly forecast', () => {
     expect(f.revenue).toBe(8400000);
     expect(f.gst.over).toBe(true);
     expect(f.gst.crossMonth).toBe('2028-05');
+  });
+});
+
+describe('simple % per person (default) and editable rules', () => {
+  it('partnership defaults to 50/50 and each partner sets aside their own %', () => {
+    let d = biz();
+    d.business!.profile.structure = 'partnership';
+    let f = forecastFY(d.business!, 2027, REF);
+    expect(f.tax.method).toBe('rate');
+    expect(f.tax.people.map((p) => p.businessShare)).toEqual([2400000, 2400000]);
+    d = saveForecastSettings(d, { ...defaultForecast(), share: { me: 50, patrick: 50 }, personRates: { me: 31.5, patrick: 32 } });
+    f = forecastFY(d.business!, 2027, REF);
+    expect(f.tax.people.map((p) => p.extra)).toEqual([756000, 768000]); // 31.5% and 32% of $24,000
+    expect(f.tax.totalExtra).toBe(1524000);
+  });
+  it('suggests the % from last year income, with or without the Medicare levy', () => {
+    expect(suggestedRatePct(4600000, 2026)).toBe(33.5); // 30% + LITO phase-out 1.5% + Medicare 2%
+    expect(suggestedRatePct(4600000, 2026, { medicarePct: 0 })).toBe(31.5); // Medicare Entitlement Statement
+    expect(suggestedRatePct(6800000, 2026)).toBe(32);
+  });
+  it('Medicare exemption per person in the tax-table method', () => {
+    let d = biz();
+    d = saveForecastSettings(d, { ...defaultForecast(), taxMethod: 'tables', share: { me: 100, patrick: 0 }, medicareExempt: { me: true, patrick: false } });
+    const f = forecastFY(d.business!, 2027, REF);
+    expect(f.tax.totalExtra).toBe(individualTax(4800000, 2027, { medicarePct: 0 }).total);
+    expect(f.tax.people[0].withBusiness.medicare).toBe(0);
+  });
+  it('editable GST threshold, company rate and brackets', () => {
+    let d = biz();
+    d.business!.profile.rules = { gstThreshold: 40000_00, medicarePct: 2, companyRatePct: 30, brackets: [{ from: 0, ratePct: 10 }] };
+    let f = forecastFY(d.business!, 2027, REF);
+    expect(f.gst.over).toBe(true); // $60,000 > custom $40,000
+    d = saveForecastSettings(d, { ...defaultForecast(), taxMethod: 'tables', share: { me: 100, patrick: 0 } });
+    f = forecastFY(d.business!, 2027, REF);
+    expect(f.tax.people[0].withBusiness.incomeTax).toBe(480000 - 28000); // flat 10% custom bracket minus LITO $280 at $48k
+    expect(forecastFY({ ...d.business!, profile: { ...d.business!.profile, structure: 'company' } }, 2027, REF).tax.company).toBe(Math.round(4800000 * 0.3));
   });
 });

@@ -175,14 +175,37 @@ async function addEntry(page, { kind, amount, desc, category, mirror }) {
     await p2.getByRole('button', { name: 'Save forecast settings' }).click();
     check('forecast: next FY turnover', (await stat(p2, 'Turnover ·')) === '$84,000.00', await stat(p2, 'Turnover ·'));
     check('forecast: GST threshold warning', await has(p2, 'above the'));
-    check('forecast: month GST kicks in', await has(p2, "you'd pass $75,000 around"));
-    check('forecast: business-only tax by default', (await stat(p2, 'Tax to plan for')) === '$11,362.00', await stat(p2, 'Tax to plan for'));
-    check('forecast: warns salary makes it higher', await has(p2, 'taxed on top'));
+    check('forecast: month GST kicks in', await has(p2, "you'd pass the threshold around"));
+    check('forecast: simple % by default (25% of $66,000)', (await stat(p2, 'Tax to plan for')) === '$16,500.00', await stat(p2, 'Tax to plan for'));
+    // Suggest the % from last year's income, with the Medicare levy exemption
+    await p2.getByRole('button', { name: 'Edit' }).click();
+    await p2.getByLabel('My Medicare exemption').check();
+    await p2.getByLabel('My last year income').fill('46000');
+    await p2.getByRole('button', { name: /Suggest my percent/ }).click();
+    check('suggested % from $46k income without Medicare', (await p2.getByLabel('My tax percent').inputValue()) === '31.5', await p2.getByLabel('My tax percent').inputValue());
+    await p2.getByRole('button', { name: 'Save forecast settings' }).click();
+    check('forecast uses the suggested %', (await stat(p2, 'Tax to plan for')) === '$20,790.00', await stat(p2, 'Tax to plan for'));
+    // Australian tax tables: business only, then with salary
+    await p2.getByRole('button', { name: 'Edit' }).click();
+    await p2.getByRole('tab', { name: 'Australian tax tables' }).click();
+    await p2.getByLabel('My Medicare exemption').uncheck();
+    await p2.getByRole('button', { name: 'Save forecast settings' }).click();
+    check('tax tables: business only', (await stat(p2, 'Tax to plan for')) === '$11,362.00', await stat(p2, 'Tax to plan for'));
+    check('tax tables: warns salary makes it higher', await has(p2, 'taxed on top'));
     await p2.getByRole('button', { name: 'Edit' }).click();
     await p2.getByLabel('Include our salaries').check();
     await p2.getByLabel('My yearly salary').fill('60000');
     await p2.getByRole('button', { name: 'Save forecast settings' }).click();
-    check('forecast: with salary the business tax is higher', (await stat(p2, 'Tax to plan for')) === '$21,220.00', await stat(p2, 'Tax to plan for'));
+    check('tax tables: with salary', (await stat(p2, 'Tax to plan for')) === '$21,220.00', await stat(p2, 'Tax to plan for'));
+    // Accountant notes: written once, shown on Forecast and Tax & BAS
+    await p2.getByRole('button', { name: 'Add', exact: true }).click();
+    await p2.getByLabel('Accountant notes').fill('Set aside 30% every month. Keep all receipts.');
+    await p2.getByRole('button', { name: 'Save notes' }).click();
+    await p2.goto(URL + '#/business/tax');
+    check('accountant notes shown on Tax & BAS', await has(p2, 'Set aside 30% every month.'));
+    // Editable tax rules in Setup
+    await p2.goto(URL + '#/business/settings');
+    check('tax rules section in Setup', await has(p2, 'Tax rules (editable)'));
   } catch (e) {
     console.error(e); failures++;
   } finally {

@@ -1,7 +1,7 @@
 import type { BusinessData, Cents, ForecastSettings, ISODate } from './types';
 import { addMonths, diffDays, endOfMonth, fyRange, fyStartYear, monthKey, startOfMonth } from './dates';
 import { profitAndLoss } from './business';
-import { COMPANY_RATE, GST_THRESHOLD, companyTax, individualTax, type TaxBreakdown } from './tax';
+import { companyTax, individualTax, rulesOf, type TaxBreakdown } from './tax';
 import { sum } from './money';
 
 export const defaultForecast = (): ForecastSettings => ({
@@ -10,6 +10,8 @@ export const defaultForecast = (): ForecastSettings => ({
   planRevenueMonthly: 0,
   planCostsMonthly: 0,
   growthPct: 0,
+  taxMethod: 'rate',
+  personRates: { me: 30, patrick: 30 },
   includeSalaries: false,
   salaries: { me: 0, patrick: 0 },
   share: { me: 100, patrick: 0 },
@@ -30,6 +32,19 @@ export interface PersonTax {
   withBusiness: TaxBreakdown;
   salaryOnly: TaxBreakdown;
   extra: Cents; // tax caused by the business income (the part not withheld from wages)
+  ratePct?: number; // simple % method
+}
+
+/** Defaults that depend on the business: partnerships split 50/50, rates start at the Setup %. */
+export function forecastSettingsFor(b: BusinessData): ForecastSettings {
+  const base = defaultForecast();
+  const pct = b.profile.taxReservePercent;
+  return {
+    ...base,
+    share: b.profile.structure === 'partnership' ? { me: 50, patrick: 50 } : base.share,
+    personRates: { me: pct, patrick: pct },
+    ...(b.forecast ?? {}),
+  };
 }
 
 export interface Forecast {
@@ -45,10 +60,12 @@ export interface Forecast {
     registered: boolean;
     projectedTurnover: Cents;
     over: boolean;
+    threshold: Cents;
     crossMonth: string | null; // YYYY-MM when cumulative turnover passes $75k
     estimatedNetGst: Cents; // if registered/required: GST on sales − GST credits (approx.)
   };
   tax: {
+    method: 'rate' | 'tables';
     includeSalaries: boolean;
     structure: BusinessData['profile']['structure'];
     people: PersonTax[];
@@ -86,7 +103,8 @@ function baseLevel(b: BusinessData, f: ForecastSettings, ref: ISODate) {
 
 /** Project a whole financial year: actual months so far + forecast for the rest. */
 export function forecastFY(b: BusinessData, fyStart: number, ref: ISODate): Forecast {
-  const f = { ...defaultForecast(), ...(b.forecast ?? {}) };
+  const f = forecastSettingsFor(b);
+  const rules = rulesOf(b.profile.rules);
   const fy = fyRange(fyStart);
   const base = baseLevel(b, f, ref);
   const currentFy = fyStartYear(ref);
@@ -122,11 +140,12 @@ export function forecastFY(b: BusinessData, fyStart: number, ref: ISODate): Fore
   // GST: approximate credits using the share of costs that carried GST so far.
   const hist = profitAndLoss(b, { start: '2000-01-01', end: ref });
   const creditRatio = hist.costs > 0 ? hist.gstPaid / hist.costs : 0.1 * 0.7;
-  const crossing = months.find((m) => m.cumulativeRevenue > GST_THRESHOLD);
+  const crossing = months.find((m) => m.cumulativeRevenue > rules.gstThreshold);
   const gst = {
     registered: b.profile.gstRegistered,
     projectedTurnover: revenue,
-    over: revenue > GST_THRESHOLD,
+    over: revenue > rules.gstThreshold,
+    threshold: rules.gstThreshold,
     crossMonth: crossing?.key ?? null,
     estimatedNetGst: Math.max(0, Math.round(revenue * 0.1 - costs * creditRatio)),
   };
@@ -135,16 +154,30 @@ export function forecastFY(b: BusinessData, fyStart: number, ref: ISODate): Fore
   const structure = b.profile.structure;
   let people: PersonTax[] = [];
   let company = 0;
+  const method = f.taxMethod ?? 'rate';
   if (structure === 'company') {
-    company = companyTax(profit);
+    company = companyTax(profit, rules.companyRatePct);
+  } else if (method === 'rate') {
+    // Simple: each person sets aside their own % of their share of the profit.
+    const total = Math.max(0, f.share.me + f.share.patrick) || 100;
+    people = (['me', 'patrick'] as const)
+      .filter((p) => (f.share[p] ?? 0) > 0)
+      .map((p) => {
+        const businessShare = Math.round((profit * (f.share[p] ?? 0)) / total);
+        const rate = f.personRates?.[p] ?? b.profile.taxReservePercent;
+        const extra = Math.max(0, Math.round((businessShare * rate) / 100));
+        const zero = individualTax(0, fyStart, rules);
+        return { person: p, salary: 0, businessShare, withBusiness: { ...zero, total: extra }, salaryOnly: zero, extra, ratePct: rate };
+      });
   } else {
     const total = Math.max(0, f.share.me + f.share.patrick) || 100;
     people = (['me', 'patrick'] as const)
       .map((p) => {
         const salary = f.includeSalaries ? f.salaries[p] ?? 0 : 0; // business-only: TFN salary tax is withheld by the employer
         const businessShare = Math.round((profit * (f.share[p] ?? 0)) / total);
-        const withBusiness = individualTax(salary + businessShare, fyStart);
-        const salaryOnly = individualTax(salary, fyStart);
+        const r = f.medicareExempt?.[p] ? { ...rules, medicarePct: 0 } : rules; // Medicare levy exemption
+        const withBusiness = individualTax(salary + businessShare, fyStart, r);
+        const salaryOnly = individualTax(salary, fyStart, r);
         return { person: p, salary, businessShare, withBusiness, salaryOnly, extra: Math.max(0, withBusiness.total - salaryOnly.total) };
       })
       .filter((p) => p.salary > 0 || p.businessShare !== 0 || (f.share[p.person] ?? 0) > 0);
@@ -161,12 +194,13 @@ export function forecastFY(b: BusinessData, fyStart: number, ref: ISODate): Fore
     base,
     gst,
     tax: {
+      method,
       includeSalaries: !!f.includeSalaries,
       structure,
       people,
       company,
       totalExtra,
-      effectiveRate: profit > 0 ? totalExtra / profit : structure === 'company' ? COMPANY_RATE : 0,
+      effectiveRate: profit > 0 ? totalExtra / profit : structure === 'company' ? rules.companyRatePct / 100 : 0,
       perWeek: Math.round(totalExtra / 52),
       perMonth: Math.round(totalExtra / 12),
     },

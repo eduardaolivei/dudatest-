@@ -1,4 +1,4 @@
-import type { Cents } from './types';
+import type { Cents, TaxRules } from './types';
 
 /**
  * Australian resident individual income tax — a PLANNING ESTIMATE, not tax advice.
@@ -28,6 +28,16 @@ export function bracketsFor(fyStart: number): Bracket[] {
   return withLowRate(0.14);
 }
 
+export const DEFAULT_RULES: TaxRules = { gstThreshold: 75000_00, medicarePct: 2, companyRatePct: 25 };
+export const rulesOf = (r?: Partial<TaxRules>): TaxRules => ({ ...DEFAULT_RULES, ...(r ?? {}) });
+
+/** Brackets to use: custom ones from Setup if set, otherwise the Australian table for that year. */
+export function activeBrackets(fyStart: number, rules?: Partial<TaxRules>): Bracket[] {
+  const custom = rules?.brackets?.filter((b) => Number.isFinite(b.from) && Number.isFinite(b.ratePct));
+  if (custom && custom.length) return [...custom].sort((a, b) => a.from - b.from).map((b) => ({ from: b.from, rate: b.ratePct / 100 }));
+  return bracketsFor(fyStart);
+}
+
 const MEDICARE_RATE = 0.02;
 const MEDICARE_THRESHOLD = 27222; // below this (single, approx.) no Medicare levy in this estimate
 
@@ -48,9 +58,10 @@ export interface TaxBreakdown {
 }
 
 /** Tax for one resident individual on `taxableCents` in a financial year. */
-export function individualTax(taxableCents: Cents, fyStart: number): TaxBreakdown {
+export function individualTax(taxableCents: Cents, fyStart: number, rules?: Partial<TaxRules>): TaxBreakdown {
   const income = Math.max(0, taxableCents / 100);
-  const brackets = bracketsFor(fyStart);
+  const brackets = activeBrackets(fyStart, rules);
+  const medicareRate = rules?.medicarePct !== undefined ? rules.medicarePct / 100 : MEDICARE_RATE;
   let tax = 0;
   let marginal = 0;
   for (let i = 0; i < brackets.length; i++) {
@@ -62,14 +73,25 @@ export function individualTax(taxableCents: Cents, fyStart: number): TaxBreakdow
     }
   }
   tax = Math.max(0, tax - lito(income));
-  const medicare = income > MEDICARE_THRESHOLD ? income * MEDICARE_RATE : 0;
+  const medicare = income > MEDICARE_THRESHOLD ? income * medicareRate : 0;
   const c = (d: number) => Math.round(d * 100);
-  return { taxable: Math.round(taxableCents), incomeTax: c(tax), medicare: c(medicare), total: c(tax) + c(medicare), marginalRate: marginal + (income > MEDICARE_THRESHOLD ? MEDICARE_RATE : 0) };
+  return { taxable: Math.round(taxableCents), incomeTax: c(tax), medicare: c(medicare), total: c(tax) + c(medicare), marginalRate: marginal + (income > MEDICARE_THRESHOLD ? medicareRate : 0) };
 }
 
 /** Company tax for a base rate entity (small company): 25% of taxable profit. */
 export const COMPANY_RATE = 0.25;
-export const companyTax = (profitCents: Cents): Cents => Math.max(0, Math.round(profitCents * COMPANY_RATE));
+export const companyTax = (profitCents: Cents, ratePct = COMPANY_RATE * 100): Cents => Math.max(0, Math.round((profitCents * ratePct) / 100));
+
+/**
+ * Suggested % to set aside on extra (business) income for someone whose total
+ * taxable income was `incomeCents`: their marginal rate incl. Medicare.
+ */
+export function suggestedRatePct(incomeCents: Cents, fyStart: number, rules?: Partial<TaxRules>): number {
+  // tax on the next $1,000 earned on top of that income (includes LITO phase-out and Medicare)
+  const step = 1000_00;
+  const extra = individualTax(incomeCents + step, fyStart, rules).total - individualTax(incomeCents, fyStart, rules).total;
+  return Math.round((extra / step) * 1000) / 10;
+}
 
 /** GST registration threshold (GST turnover, excluding GST). */
 export const GST_THRESHOLD: Cents = 75000_00;
