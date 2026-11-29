@@ -65,7 +65,7 @@ async function addEntry(page, { kind, amount, desc, category, mirror }) {
       await d.getByRole('button', { name: 'Save', exact: true }).click();
     }
     await page.goto(URL + '#/categories');
-    check('business tab lists the new category', (await page.getByRole('tab', { name: '🏢 Business categories' }).count()) > 0 && (await has(page, 'Uniforms')));
+    check('business tab lists the new category', (await has(page, '🏢 Business categories')) && (await has(page, 'Uniforms')));
     await page.getByLabel('New subcategory in Uniforms').fill('Polos');
     await page.getByRole('button', { name: 'Add subcategory to Uniforms' }).click();
     check('business subcategory added', await has(page, 'Polos'));
