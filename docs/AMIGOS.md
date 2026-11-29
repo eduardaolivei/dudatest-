@@ -11,7 +11,7 @@ Precisa de: uma conta grátis no **GitHub**, na **Vercel** e no **Supabase** (d�
 ## 1. Criar a sua cópia do app (Vercel)
 1. Clique no botão **Deploy** abaixo e entre com o seu GitHub:
 
-   [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FOWNER%2FREPO&project-name=our-money&repository-name=our-money)
+   [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Feduardaolivei%2Fdudatest-&project-name=our-money&repository-name=our-money)
 
 2. A Vercel pede um nome para o repositório (pode deixar **our-money**) → **Create**.
 3. Espere ~1 minuto. Pronto: o app está no ar com um link tipo `our-money-xxxx.vercel.app`.
