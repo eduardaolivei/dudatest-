@@ -131,6 +131,8 @@ export interface Settings {
   customSubcategories?: Record<string, string[]>; // our own subcategories, per category
   hiddenSubcategories?: Record<string, string[]>; // subcategories removed (built-in or ours)
   wishlistCategories?: string[]; // our own categories for Things We Want to Buy
+  customCategories?: { name: string; emoji?: string }[]; // our own expense categories
+  removedCategories?: string[]; // our categories that were removed (so sync doesn't bring them back)
   appMode?: 'household' | 'business' | 'both'; // what this copy of the app is used for
 }
 
@@ -172,6 +174,7 @@ export interface BizTx {
   paymentMethod?: string;
   notes?: string;
   householdTxId?: string; // drawing mirrored as household income
+  subcategory?: string;
   demo?: boolean;
   createdAt: string;
 }
@@ -180,6 +183,9 @@ export interface BusinessData {
   profile: BusinessProfile;
   accounts: BizAccount[];
   transactions: BizTx[];
+  customCategories?: { income: string[]; expense: string[] }; // our own business categories
+  subcategories?: Record<string, string[]>; // per business category
+  removedCategories?: string[]; // hidden business categories (built-in or ours)
 }
 
 export interface AppData {

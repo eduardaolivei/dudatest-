@@ -42,6 +42,11 @@ export default function BusinessSetup() {
         )}
       </Section>
 
+      <Section title="Categories">
+        <p className="mb-2 text-sm muted">Create your own income and cost categories, with subcategories (e.g. Supplies → Bunnings, Microfibre).</p>
+        <a className="btn-secondary text-xs" href="#/categories">Manage categories</a>
+      </Section>
+
       <Section title="How this app is used">
         <div className="space-y-2 text-sm">
           {([

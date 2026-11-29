@@ -264,6 +264,37 @@ const money = async (page, label) => (await page.locator('.card', { hasText: lab
     await page.goto(URL + '#/transactions');
     check('rename updates past transactions', await has(page, 'Bakery & Cafe'));
 
+    // 12f2. Our own categories: create in Categories, and from the expense form
+    await page.goto(URL + '#/categories');
+    await page.getByRole('button', { name: 'New household category' }).click();
+    await page.getByLabel('Category name').fill('Kids');
+    await page.getByRole('button', { name: 'Icon 👶' }).click();
+    await page.getByRole('button', { name: 'Create category' }).click();
+    check('custom category created', await has(page, 'Kids'));
+    await page.getByLabel('New subcategory in Kids').fill('School');
+    await page.getByRole('button', { name: 'Add subcategory to Kids' }).click();
+    await page.getByRole('button', { name: 'Add transaction' }).click();
+    await page.getByLabel('Amount').fill('25');
+    await page.getByPlaceholder('e.g. Woolworths').fill('Uniform');
+    await page.getByRole('dialog').getByLabel('Category', { exact: true }).selectOption('Kids');
+    await page.getByRole('dialog').getByLabel('Subcategory', { exact: true }).selectOption('School');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByRole('button', { name: 'Add transaction' }).click();
+    await page.getByLabel('Amount').fill('40');
+    await page.getByPlaceholder('e.g. Woolworths').fill('Offering');
+    await page.getByRole('dialog').getByLabel('Category', { exact: true }).selectOption('__new_cat__');
+    await page.getByLabel('New category name').fill('Church');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.goto(URL + '#/categories');
+    check('category created from the expense form', await has(page, 'Church'));
+    await page.getByRole('button', { name: 'Edit category Kids' }).click();
+    await page.getByLabel('Category name').fill('Children');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.goto(URL + '#/transactions');
+    check('renamed category shown on past transactions', await has(page, 'School'));
+    await page.goto(URL + '#/budgets');
+    check('custom category appears in budgets', await has(page, 'Children'));
+
     // 12g. Things We Want to Buy: wish categories (built-in + new)
     await page.goto(URL + '#/planner');
     await page.getByRole('button', { name: '+ Add item' }).click();

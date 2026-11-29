@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { useStore } from '../store/StoreContext';
 import type { BizTx, BizTxKind, Person } from '../domain/types';
-import { BIZ_EXPENSE_CATEGORIES, BIZ_INCOME_CATEGORIES, GST_FREE_BY_DEFAULT, gstOf } from '../domain/business';
+import { GST_FREE_BY_DEFAULT, bizCategoriesFor, bizSubcategoriesFor, gstOf } from '../domain/business';
 import { centsToInput, formatMoney, parseMoney } from '../domain/money';
 import { today } from '../domain/dates';
 import { PAYMENT_METHODS } from '../domain/categories';
-import { removeBizTx, saveBizTx } from '../store/actions';
+import { addBizCategory, addBizSubcategory, removeBizTx, saveBizTx } from '../store/actions';
 import { uid } from '../store/id';
 import { ConfirmButton, Field, Modal, Segmented } from './ui';
 
@@ -35,13 +35,20 @@ export function BizTxForm({ initial, onDone }: { initial?: BizTx; onDone: () => 
   const [homePerson, setHomePerson] = useState<Person>(linked?.person ?? 'joint');
   const [err, setErr] = useState('');
 
-  const cats = kind === 'income' ? BIZ_INCOME_CATEGORIES : kind === 'expense' ? BIZ_EXPENSE_CATEGORIES : [];
+  const cats = kind === 'income' || kind === 'expense' ? bizCategoriesFor(b, kind) : [];
+  const [newCat, setNewCat] = useState<string | null>(null);
+  const [subcategory, setSubcategory] = useState(initial?.subcategory ?? '');
+  const [newSub, setNewSub] = useState<string | null>(null);
+  const subs = bizSubcategoriesFor(b, category);
   const cents = parseMoney(amount);
   const autoGst = cents && cents > 0 ? gstOf(cents) : 0;
   const gstApplies = gstOn && (kind === 'income' || kind === 'expense');
 
   function changeKind(k: BizTxKind) {
     setKind(k);
+    setNewCat(null);
+    setSubcategory('');
+    setNewSub(null);
     if (k === 'income') setCategory('Services');
     else if (k === 'expense') setCategory('Supplies & materials');
     else setCategory(k === 'drawing' ? 'Owner drawing' : 'Owner contribution');
@@ -58,6 +65,14 @@ export function BizTxForm({ initial, onDone }: { initial?: BizTx; onDone: () => 
       gst = manual;
     }
     if (canMirror && mirror && !homeAccount) return setErr('Choose the household account the money went to');
+    if (newCat !== null && !newCat.trim()) return setErr('Type a name for the new category');
+    if (newSub !== null && !newSub.trim()) return setErr('Type a name for the new subcategory');
+    // Brand-new category / subcategory typed in the form: use it and keep it for next time.
+    const typedCat = newCat?.trim();
+    const finalCat = typedCat ? cats.find((c) => c.toLowerCase() === typedCat.toLowerCase()) ?? typedCat : category;
+    const typedSub = newSub?.trim();
+    const catSubs = bizSubcategoriesFor(b, finalCat);
+    const finalSub = typedSub ? catSubs.find((c) => c.toLowerCase() === typedSub.toLowerCase()) ?? typedSub : subcategory || undefined;
     const tx: BizTx = {
       id: initial?.id ?? uid(),
       kind,
@@ -65,7 +80,8 @@ export function BizTxForm({ initial, onDone }: { initial?: BizTx; onDone: () => 
       gst,
       description: description.trim() || KIND_LABEL[kind],
       date,
-      category,
+      category: finalCat,
+      subcategory: kind === 'income' || kind === 'expense' ? finalSub : undefined,
       accountId: accountId || undefined,
       party: party.trim() || undefined,
       paymentMethod: paymentMethod || undefined,
@@ -73,7 +89,12 @@ export function BizTxForm({ initial, onDone }: { initial?: BizTx; onDone: () => 
       householdTxId: initial?.householdTxId,
       createdAt: initial?.createdAt ?? new Date().toISOString(),
     };
-    update((d) => saveBizTx(d, tx, canMirror && mirror ? { householdAccountId: homeAccount, person: homePerson } : null), initial ? 'Changes saved' : `${KIND_LABEL[kind]} saved`);
+    update((d) => {
+      let next = d;
+      if (typedCat && (kind === 'income' || kind === 'expense') && !cats.includes(finalCat)) next = addBizCategory(next, kind, finalCat);
+      if (finalSub && !catSubs.includes(finalSub)) next = addBizSubcategory(next, finalCat, finalSub);
+      return saveBizTx(next, tx, canMirror && mirror ? { householdAccountId: homeAccount, person: homePerson } : null);
+    }, initial ? 'Changes saved' : `${KIND_LABEL[kind]} saved`);
     onDone();
   }
 
@@ -113,8 +134,32 @@ export function BizTxForm({ initial, onDone }: { initial?: BizTx; onDone: () => 
       <div className="grid grid-cols-2 gap-3">
         {cats.length > 0 && (
           <Field label="Category">
-            <select className="input" value={category} onChange={(e) => { setCategory(e.target.value); if (gstOn) setHasGst(!GST_FREE_BY_DEFAULT.includes(e.target.value)); }} aria-label="Business category">
+            <select
+              className="input"
+              value={newCat !== null ? '__new__' : category}
+              onChange={(e) => {
+                setSubcategory('');
+                setNewSub(null);
+                if (e.target.value === '__new__') return setNewCat('');
+                setNewCat(null);
+                setCategory(e.target.value);
+                if (gstOn) setHasGst(!GST_FREE_BY_DEFAULT.includes(e.target.value));
+              }}
+              aria-label="Business category"
+            >
               {cats.map((c) => <option key={c}>{c}</option>)}
+              {!cats.includes(category) && <option value={category}>{category}</option>}
+              <option value="__new__">+ New category…</option>
+            </select>
+          </Field>
+        )}
+        {cats.length > 0 && newCat === null && (
+          <Field label="Subcategory">
+            <select className="input" value={newSub !== null ? '__new__' : subcategory} onChange={(e) => { if (e.target.value === '__new__') setNewSub(''); else { setNewSub(null); setSubcategory(e.target.value); } }} aria-label="Business subcategory">
+              <option value="">—</option>
+              {subs.map((x) => <option key={x}>{x}</option>)}
+              {subcategory && !subs.includes(subcategory) && <option value={subcategory}>{subcategory}</option>}
+              <option value="__new__">+ New subcategory…</option>
             </select>
           </Field>
         )}
@@ -137,6 +182,16 @@ export function BizTxForm({ initial, onDone }: { initial?: BizTx; onDone: () => 
           </Field>
         )}
       </div>
+      {newCat !== null && (
+        <Field label={kind === 'income' ? 'New income category' : 'New cost category'}>
+          <input autoFocus className="input" value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder={kind === 'income' ? 'e.g. End of lease cleans' : 'e.g. Uniforms, Parking'} aria-label="New business category name" />
+        </Field>
+      )}
+      {newSub !== null && (
+        <Field label={`New subcategory in ${category}`}>
+          <input autoFocus className="input" value={newSub} onChange={(e) => setNewSub(e.target.value)} placeholder="e.g. Bunnings, Microfibre cloths" aria-label="New business subcategory name" />
+        </Field>
+      )}
       {canMirror && (
         <div className="space-y-2 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
           <label className="flex items-center gap-2 font-medium">

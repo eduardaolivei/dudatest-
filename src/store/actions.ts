@@ -368,3 +368,108 @@ export function disableBusiness(data: AppData): AppData {
   void _b;
   return rest as AppData;
 }
+
+// ---------------------------------------------------------------------------
+// Our own categories (household)
+// ---------------------------------------------------------------------------
+export function addCategory(data: AppData, name: string, emoji?: string): AppData {
+  const n = name.trim();
+  const s = data.settings;
+  const list = (s.customCategories ?? []).filter((c) => c.name !== n);
+  return {
+    ...data,
+    settings: { ...s, customCategories: [...list, { name: n, emoji: emoji?.trim() || undefined }], removedCategories: (s.removedCategories ?? []).filter((x) => x !== n) },
+  };
+}
+
+/** Rename one of our categories everywhere: transactions, recurring, budgets and its subcategories. */
+export function renameCategory(data: AppData, from: string, to: string, emoji?: string): AppData {
+  const n = to.trim();
+  if (!n) return data;
+  const s = data.settings;
+  const moveKeys = <T,>(m: Record<string, T> | undefined) => {
+    if (!m) return m;
+    const out: Record<string, T> = {};
+    for (const [k, v] of Object.entries(m)) out[k === from ? n : k.startsWith(from + ' › ') ? n + k.slice(from.length) : k] = v;
+    return out;
+  };
+  const fix = <T extends { category: string }>(x: T): T => (x.category === from ? { ...x, category: n } : x);
+  const old = (s.customCategories ?? []).find((c) => c.name === from);
+  return {
+    ...data,
+    transactions: data.transactions.map(fix),
+    recurring: data.recurring.map(fix),
+    settings: {
+      ...s,
+      budgets: moveKeys(s.budgets) ?? {},
+      customSubcategories: moveKeys(s.customSubcategories),
+      hiddenSubcategories: moveKeys(s.hiddenSubcategories),
+      customCategories: [...(s.customCategories ?? []).filter((c) => c.name !== from && c.name !== n), { name: n, emoji: emoji ?? old?.emoji }],
+      removedCategories: from === n ? s.removedCategories : [...new Set([...(s.removedCategories ?? []).filter((x) => x !== n), from])],
+    },
+  };
+}
+
+/** Remove one of our categories. Past transactions keep their label; its budgets are removed. */
+export function removeCategory(data: AppData, name: string): AppData {
+  const s = data.settings;
+  const budgets = Object.fromEntries(Object.entries(s.budgets).filter(([k]) => k !== name && !k.startsWith(name + ' › ')));
+  return {
+    ...data,
+    settings: { ...s, budgets, customCategories: (s.customCategories ?? []).filter((c) => c.name !== name), removedCategories: [...new Set([...(s.removedCategories ?? []), name])] },
+  };
+}
+
+export const categoryUsage = (data: AppData, name: string) =>
+  data.transactions.filter((t) => t.category === name).length + data.recurring.filter((r) => r.category === name).length;
+
+// ---------------------------------------------------------------------------
+// Business categories and subcategories
+// ---------------------------------------------------------------------------
+export function addBizCategory(data: AppData, kind: 'income' | 'expense', name: string): AppData {
+  const n = name.trim();
+  return withBiz(data, (b) => {
+    const cc = b.customCategories ?? { income: [], expense: [] };
+    return { ...b, customCategories: { ...cc, [kind]: [...new Set([...(cc[kind] ?? []), n])] }, removedCategories: (b.removedCategories ?? []).filter((x) => x !== n) };
+  });
+}
+
+export function removeBizCategory(data: AppData, name: string): AppData {
+  return withBiz(data, (b) => ({
+    ...b,
+    customCategories: b.customCategories && { income: b.customCategories.income.filter((x) => x !== name), expense: b.customCategories.expense.filter((x) => x !== name) },
+    removedCategories: [...new Set([...(b.removedCategories ?? []), name])],
+  }));
+}
+
+export function renameBizCategory(data: AppData, kind: 'income' | 'expense', from: string, to: string): AppData {
+  const n = to.trim();
+  if (!n || n === from) return data;
+  const next = addBizCategory(removeBizCategory(data, from), kind, n);
+  return withBiz(next, (b) => {
+    const subs = { ...(b.subcategories ?? {}) };
+    if (subs[from]) {
+      subs[n] = [...new Set([...(subs[n] ?? []), ...subs[from]])];
+      delete subs[from];
+    }
+    return { ...b, subcategories: subs, transactions: b.transactions.map((t) => (t.category === from ? { ...t, category: n } : t)) };
+  });
+}
+
+export function addBizSubcategory(data: AppData, category: string, name: string): AppData {
+  const n = name.trim();
+  return withBiz(data, (b) => ({ ...b, subcategories: { ...(b.subcategories ?? {}), [category]: [...new Set([...(b.subcategories?.[category] ?? []), n])] } }));
+}
+
+export function removeBizSubcategory(data: AppData, category: string, name: string): AppData {
+  return withBiz(data, (b) => ({ ...b, subcategories: { ...(b.subcategories ?? {}), [category]: (b.subcategories?.[category] ?? []).filter((x) => x !== name) } }));
+}
+
+export function renameBizSubcategory(data: AppData, category: string, from: string, to: string): AppData {
+  const n = to.trim();
+  if (!n || n === from) return data;
+  return withBiz(addBizSubcategory(removeBizSubcategory(data, category, from), category, n), (b) => ({
+    ...b,
+    transactions: b.transactions.map((t) => (t.category === category && t.subcategory === from ? { ...t, subcategory: n } : t)),
+  }));
+}

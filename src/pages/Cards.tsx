@@ -6,7 +6,7 @@ import { cardBalance, cardPlans, cardStatement, matchPerson, type CardStatement 
 import { addMonths, formatDate, today } from '../domain/dates';
 import { centsToInput, formatMoney, parseMoney, sum } from '../domain/money';
 import { addPlan, deleteCardWithHistory, deletePlan, remove, setCardClosed, upsert } from '../store/actions';
-import { categoryNames, subcategoriesFor } from '../domain/categories';
+import { categoriesFor, subcategoriesFor } from '../domain/categories';
 import { uid } from '../store/id';
 import { Badge, ConfirmButton, Empty, Field, Modal, Money, PageHeader, Progress, Stat } from '../components/ui';
 import { TransactionForm } from '../components/TransactionForm';
@@ -246,7 +246,7 @@ function PlanForm({ card, onDone }: { card: Card; onDone: () => void }) {
         <Field label="Next instalment date"><input type="date" className="input" value={f.nextDate} onChange={set('nextDate')} aria-label="Next instalment date" /></Field>
         <Field label="Category">
           <select className="input" value={f.category} onChange={(e) => setF((x) => ({ ...x, category: e.target.value, subcategory: '' }))} aria-label="Plan category">
-            {categoryNames.map((c) => <option key={c}>{c}</option>)}
+            {categoriesFor(data.settings).map((c) => <option key={c}>{c}</option>)}
           </select>
         </Field>
         <Field label="Subcategory">

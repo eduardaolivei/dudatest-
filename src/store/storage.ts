@@ -49,6 +49,9 @@ export function normalize(raw: unknown): AppData {
             profile: { ...emptyBusiness().profile, ...((r.business.profile ?? {}) as Partial<BusinessProfile>) },
             accounts: Array.isArray(r.business.accounts) ? r.business.accounts : [],
             transactions: Array.isArray(r.business.transactions) ? r.business.transactions : [],
+            customCategories: r.business.customCategories,
+            subcategories: r.business.subcategories,
+            removedCategories: r.business.removedCategories,
           },
         }
       : {}),

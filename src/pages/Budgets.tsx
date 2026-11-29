@@ -4,7 +4,7 @@ import type { BudgetCycle } from '../domain/types';
 import { budgetPeriod, budgetStatus, convertBudgets, effectiveCycle, spendingByCategory, type BudgetRow } from '../domain/finance';
 import { formatDate, today, weekdayName } from '../domain/dates';
 import { centsToInput, formatMoney, parseMoney } from '../domain/money';
-import { budgetKey, categoryNames, parseBudgetKey, subcategoriesFor, themeFor, type CategoryTheme } from '../domain/categories';
+import { budgetKey, categoriesFor, parseBudgetKey, subcategoriesFor, themeFor, type CategoryTheme } from '../domain/categories';
 import { ConfirmButton, Field, Modal, Money, PageHeader, Progress, Section, Segmented, Stat } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { addSubcategory } from '../store/actions';
@@ -41,6 +41,7 @@ export default function Budgets() {
   const unit = CYCLE_LABEL[cycle.frequency];
   const rowsByKey = new Map(status.rows.map((r) => [r.key, r]));
   const pace = isCurrent ? period.dayNumber / period.totalDays : 0;
+  const categoryNames = categoriesFor(data.settings);
   const catsWithSubs = categoryNames.filter((c) => status.rows.some((r) => r.category === c && r.subcategory));
   const allCollapsed = catsWithSubs.length > 0 && catsWithSubs.every((c) => collapsed.has(c));
   const setCollapsedAll = (hide: boolean) => saveCollapsed(hide ? new Set(catsWithSubs) : new Set());
@@ -104,7 +105,7 @@ export default function Budgets() {
         )}
         <ul className="space-y-3">
           {categoryNames.map((c) => {
-            const t = themeFor(c);
+            const t = themeFor(c, data.settings);
             const catRow = rowsByKey.get(c);
             const subRows = status.rows.filter((r) => r.category === c && r.subcategory);
             const open = !collapsed.has(c);
@@ -321,6 +322,7 @@ function AddBudgetForm({ unit, onSave }: { unit: string; onSave: (category: stri
   const [amount, setAmount] = useState('');
   const [err, setErr] = useState('');
   const subs = subcategoriesFor(category, data.settings);
+  const categoryNames = categoriesFor(data.settings);
   const typed = name.trim();
   const existing = subs.find((x) => x.toLowerCase() === typed.toLowerCase());
   const isNew = !!typed && !existing && typed.toLowerCase() !== category.toLowerCase();

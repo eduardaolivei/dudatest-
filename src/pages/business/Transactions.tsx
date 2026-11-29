@@ -75,7 +75,7 @@ export default function BusinessTransactions() {
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium">{t.description}</div>
                     <div className="flex flex-wrap items-center gap-1 text-xs muted">
-                      <span>{formatDate(t.date)}</span>·<span>{t.category}</span>{t.party && <>·<span>{t.party}</span></>}
+                      <span>{formatDate(t.date)}</span>·<span>{t.category}{t.subcategory ? ` › ${t.subcategory}` : ''}</span>{t.party && <>·<span>{t.party}</span></>}
                       {t.kind !== 'income' && t.kind !== 'expense' && <Badge>{LABEL[t.kind]}</Badge>}
                       {t.gst > 0 && <Badge>GST <Money cents={t.gst} /></Badge>}
                       {t.householdTxId && <Badge>also in household</Badge>}

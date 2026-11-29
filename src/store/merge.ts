@@ -28,10 +28,16 @@ export function mergeData(preferred: AppData, other: AppData): AppData {
       for (const x of a) if (!deleted.has(x.id)) m.set(x.id, x);
       return [...m.values()];
     };
+    const u = (a: string[] = [], b: string[] = []) => [...new Set([...b, ...a])];
+    const subs: Record<string, string[]> = { ...(ob?.subcategories ?? {}) };
+    for (const [k, v] of Object.entries(pb?.subcategories ?? {})) subs[k] = u(v, subs[k]);
     out.business = {
       profile: (pb ?? ob)!.profile,
       accounts: pick(pb?.accounts, ob?.accounts),
       transactions: pick(pb?.transactions, ob?.transactions),
+      customCategories: { income: u(pb?.customCategories?.income, ob?.customCategories?.income), expense: u(pb?.customCategories?.expense, ob?.customCategories?.expense) },
+      subcategories: subs,
+      removedCategories: u(pb?.removedCategories, ob?.removedCategories),
     };
   }
   const custom: Record<string, string[]> = { ...(other.settings.customSubcategories ?? {}) };
@@ -44,6 +50,8 @@ export function mergeData(preferred: AppData, other: AppData): AppData {
     customSubcategories: custom,
     hiddenSubcategories: hidden,
     wishlistCategories: [...new Set([...(other.settings.wishlistCategories ?? []), ...(preferred.settings.wishlistCategories ?? [])])],
+    customCategories: [...new Map([...(other.settings.customCategories ?? []), ...(preferred.settings.customCategories ?? [])].map((c) => [c.name, c])).values()],
+    removedCategories: [...new Set([...(other.settings.removedCategories ?? []), ...(preferred.settings.removedCategories ?? [])])],
   };
   return out;
 }

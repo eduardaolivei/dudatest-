@@ -4,7 +4,7 @@ import type { Person, RecurringRule } from '../domain/types';
 import { matchPerson, pendingOccurrences } from '../domain/finance';
 import { addDays, formatDate, monthlyFactor, today } from '../domain/dates';
 import { centsToInput, formatMoney, parseMoney, sum } from '../domain/money';
-import { INCOME_SOURCES, categoryNames, subcategoriesFor } from '../domain/categories';
+import { INCOME_SOURCES, categoriesFor, subcategoriesFor } from '../domain/categories';
 import { remove, skipOccurrence, upsert } from '../store/actions';
 import { Badge, ConfirmButton, Empty, Field, Modal, Money, PageHeader, Section } from '../components/ui';
 import { SettleDialog, type SettleTarget } from '../components/SettleDialog';
@@ -182,7 +182,7 @@ export function RuleForm({ rule, onSave, onDelete }: { rule: RecurringRule; onSa
           <>
             <Field label="Category">
               <select className="input" value={f.category} onChange={(e) => setF((x) => ({ ...x, category: e.target.value, subcategory: undefined }))}>
-                {categoryNames.map((c) => <option key={c}>{c}</option>)}
+                {categoriesFor(data.settings).map((c) => <option key={c}>{c}</option>)}
               </select>
             </Field>
             <Field label="Subcategory">

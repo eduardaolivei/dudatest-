@@ -5,7 +5,7 @@ import type { Transaction } from '../domain/types';
 import { isIncome, isSpending, matchPerson, monthRange } from '../domain/finance';
 import { formatDate, inRange, today } from '../domain/dates';
 import { sum } from '../domain/money';
-import { categoryNames } from '../domain/categories';
+import { categoriesFor } from '../domain/categories';
 import { duplicateTx, remove } from '../store/actions';
 import { Badge, ConfirmButton, Empty, Modal, Money, PageHeader, StatusBadge } from '../components/ui';
 import { TransactionForm } from '../components/TransactionForm';
@@ -106,7 +106,7 @@ export default function Transactions() {
           </select>
           <select className="input w-auto py-1.5 text-sm" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
             <option value="">All categories</option>
-            {categoryNames.map((c) => <option key={c}>{c}</option>)}
+            {categoriesFor(data.settings).map((c) => <option key={c}>{c}</option>)}
           </select>
           <label className="flex items-center gap-1.5 text-sm">
             <input type="checkbox" checked={allTime} onChange={(e) => setAllTime(e.target.checked)} /> All time

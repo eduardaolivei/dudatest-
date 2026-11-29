@@ -80,7 +80,7 @@ export function Layout({ children }: { children: ReactNode }) {
     }
     if (!changed || mode !== 'both' || !data.business) return;
     if (inBiz && !biz) setSpace('business');
-    else if (!inBiz && biz && loc.pathname !== '/settings' && loc.pathname !== '/more') setSpace('home');
+    else if (!inBiz && biz && !['/settings', '/more', '/categories'].includes(loc.pathname)) setSpace('home');
   }, [loc.pathname, biz, data.business, mode, setSpace, navigate]);
   const switchTo = (s: 'home' | 'business') => {
     setSpace(s);
@@ -121,6 +121,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <>
               {BIZ_NAV.map((n) => <NavItem key={n.to} {...n} />)}
               <div className="mb-1 mt-4 px-3 text-[11px] font-semibold uppercase tracking-wide muted">App</div>
+              <NavItem to="/categories" label="Categories" icon="list" />
               <NavItem to="/settings" label="Settings & Backup" icon="settings" />
             </>
           ) : (

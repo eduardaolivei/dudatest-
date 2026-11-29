@@ -20,7 +20,7 @@ import {
 } from './finance';
 import { addDays, addMonths, endOfWeek, formatDate, fyRange, fyStartYear, monthKey, monthLabel, startOfMonth, startOfWeek } from './dates';
 import { formatMoney, sum } from './money';
-import { categoryNames } from './categories';
+import { categoriesFor } from './categories';
 
 export interface Table {
   title: string;
@@ -85,6 +85,7 @@ export function buildReport(id: ReportId, data: AppData, ref: string, f: PersonF
     case 'weekly': {
       const rows: (string | number)[][] = [];
       const ws = startOfWeek(ref);
+      const categoryNames = categoriesFor(data.settings);
       for (let i = 7; i >= 0; i--) {
         const s = addDays(ws, -7 * i);
         const range = { start: s, end: endOfWeek(s) };

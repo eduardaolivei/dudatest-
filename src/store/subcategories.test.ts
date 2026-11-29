@@ -81,3 +81,55 @@ describe('closing and deleting credit cards', () => {
     expect(d.deletedIds).toEqual(expect.arrayContaining(['v']));
   });
 });
+
+describe('our own categories', () => {
+  it('household: create, use, rename (moves everything), remove', async () => {
+    const { addCategory, renameCategory, removeCategory, addSubcategory } = await import('./actions');
+    const { categoriesFor, themeFor } = await import('../domain/categories');
+    const { spendingByCategory } = await import('../domain/finance');
+    let d = addCategory(emptyData(), 'Kids', '👶');
+    expect(categoriesFor(d.settings)).toContain('Kids');
+    expect(themeFor('Kids', d.settings).emoji).toBe('👶');
+    d = addSubcategory(d, 'Kids', 'School');
+    d.transactions.push(newTx({ kind: 'expense', amount: 3000, description: 'uniform', date: '2026-11-20', category: 'Kids', subcategory: 'School', person: 'joint' }));
+    d.settings.budgets['Kids'] = 20000;
+    d.settings.budgets['Kids › School'] = 10000;
+    d = renameCategory(d, 'Kids', 'Children');
+    expect(categoriesFor(d.settings)).toContain('Children');
+    expect(categoriesFor(d.settings)).not.toContain('Kids');
+    expect(d.transactions[0].category).toBe('Children');
+    expect(d.settings.budgets).toEqual({ Children: 20000, 'Children › School': 10000 });
+    expect(subcategoriesFor('Children', d.settings)).toContain('School');
+    expect(spendingByCategory(d, { start: '2026-11-01', end: '2026-11-30' })).toEqual({ Children: 3000 });
+    d = removeCategory(d, 'Children');
+    expect(categoriesFor(d.settings)).not.toContain('Children');
+    expect(d.transactions[0].category).toBe('Children'); // history kept
+    expect(d.settings.budgets).toEqual({});
+  });
+  it('custom categories and removals survive syncing', async () => {
+    const { addCategory, removeCategory } = await import('./actions');
+    const { categoriesFor } = await import('../domain/categories');
+    const base = addCategory(emptyData(), 'Pets');
+    const mine = addCategory(base, 'Church');
+    const theirs = removeCategory(base, 'Pets');
+    const m = mergeData(mine, theirs);
+    expect(categoriesFor(m.settings)).toContain('Church');
+    expect(categoriesFor(m.settings)).not.toContain('Pets');
+  });
+  it('business: own categories and subcategories, rename moves entries', async () => {
+    const { enableBusiness, addBizCategory, addBizSubcategory, renameBizCategory, renameBizSubcategory, removeBizCategory, saveBizTx } = await import('./actions');
+    const { bizCategoriesFor, bizSubcategoriesFor, costsByCategory } = await import('../domain/business');
+    let d = enableBusiness(emptyData(), 'Purify');
+    d = addBizCategory(d, 'expense', 'Uniforms');
+    d = addBizSubcategory(d, 'Uniforms', 'Shirts');
+    d = saveBizTx(d, { id: 'u1', kind: 'expense', amount: 4400, gst: 0, description: 'polo', date: '2026-11-10', category: 'Uniforms', subcategory: 'Shirts', createdAt: '' });
+    expect(bizCategoriesFor(d.business!, 'expense')).toContain('Uniforms');
+    d = renameBizCategory(d, 'expense', 'Uniforms', 'Workwear');
+    d = renameBizSubcategory(d, 'Workwear', 'Shirts', 'Polos');
+    expect(d.business!.transactions[0]).toMatchObject({ category: 'Workwear', subcategory: 'Polos' });
+    expect(bizSubcategoriesFor(d.business!, 'Workwear')).toEqual(['Polos']);
+    expect(costsByCategory(d.business!, { start: '2026-11-01', end: '2026-11-30' })).toEqual([{ category: 'Workwear', amount: 4400 }]);
+    d = removeBizCategory(d, 'Travel'); // built-ins can be hidden too
+    expect(bizCategoriesFor(d.business!, 'expense')).not.toContain('Travel');
+  });
+});

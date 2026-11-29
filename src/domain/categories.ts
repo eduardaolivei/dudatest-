@@ -25,6 +25,16 @@ export const CATEGORY_COLORS: Record<string, string> = {
 
 export const categoryNames = Object.keys(EXPENSE_CATEGORIES);
 
+type CatSettings = { customCategories?: { name: string; emoji?: string }[]; removedCategories?: string[] };
+
+/** Built-in categories + the ones we created (minus removed ones). */
+export function categoriesFor(settings?: CatSettings): string[] {
+  const removed = new Set(settings?.removedCategories ?? []);
+  const custom = (settings?.customCategories ?? []).map((c) => c.name).filter((n) => !removed.has(n) && !categoryNames.includes(n));
+  return [...categoryNames, ...custom];
+}
+export const isBuiltInCategory = (c: string) => categoryNames.includes(c);
+
 /** Budget keys: "Groceries" (whole category) or "Groceries › Coffee" (one subcategory). */
 export const SUB_SEP = ' › ';
 export const budgetKey = (category: string, sub?: string) => (sub ? `${category}${SUB_SEP}${sub}` : category);
@@ -78,7 +88,19 @@ export const CATEGORY_THEME: Record<string, CategoryTheme> = {
   Financial: theme('💳', 'teal'),
   Other: theme('📦', 'slate'),
 };
-export const themeFor = (category: string) => CATEGORY_THEME[category] ?? CATEGORY_THEME.Other;
+const ROTATION = ['violet', 'emerald', 'rose', 'sky', 'amber', 'teal'];
+function hash(s: string) {
+  let h = 0;
+  for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h;
+}
+/** Theme for a category; our own categories get a pastel colour picked from their name, and their emoji. */
+export function themeFor(category: string, settings?: CatSettings): CategoryTheme {
+  if (CATEGORY_THEME[category]) return CATEGORY_THEME[category];
+  const custom = settings?.customCategories?.find((c) => c.name === category);
+  if (!custom) return CATEGORY_THEME.Other;
+  return theme(custom.emoji || '🏷️', ROTATION[hash(category) % ROTATION.length]);
+}
 
 // ---------------------------------------------------------------------------
 // Categories for "Things We Want to Buy" (wishes, not everyday spending)

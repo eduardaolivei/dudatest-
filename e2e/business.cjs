@@ -53,6 +53,27 @@ async function addEntry(page, { kind, amount, desc, category, mirror }) {
     await addEntry(page, { kind: 'Cost', amount: '15', desc: 'Stripe fees', category: 'Bank & merchant fees' }); // GST-free by default
     await addEntry(page, { kind: 'Owner drawing', amount: '300', desc: 'weekly pay' });
 
+    // own cost category + subcategory created from the form
+    await page.getByRole('button', { name: 'Add business entry' }).first().click();
+    {
+      const d = page.getByRole('dialog');
+      await d.getByRole('tab', { name: 'Cost' }).click();
+      await d.getByLabel('Business amount').fill('0.01');
+      await d.getByLabel('Business description').fill('test cat');
+      await d.getByLabel('Business category').selectOption('__new__');
+      await d.getByLabel('New business category name').fill('Uniforms');
+      await d.getByRole('button', { name: 'Save', exact: true }).click();
+    }
+    await page.goto(URL + '#/categories');
+    check('business tab lists the new category', (await page.getByRole('tab', { name: '🏢 Business categories' }).count()) > 0 && (await has(page, 'Uniforms')));
+    await page.getByLabel('New subcategory in Uniforms').fill('Polos');
+    await page.getByRole('button', { name: 'Add subcategory to Uniforms' }).click();
+    check('business subcategory added', await has(page, 'Polos'));
+    await page.goto(URL + '#/business/transactions');
+    await page.getByRole('button', { name: 'Edit test cat' }).click();
+    await page.getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('button', { name: 'Confirm' }).click();
+
     await page.goto(URL + '#/business');
     await page.waitForTimeout(300);
     check('revenue ex GST', (await stat(page, 'Revenue ·')) === '$1,000.00', await stat(page, 'Revenue ·'));

@@ -2,11 +2,11 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useStore, type QuickAddMode } from '../store/StoreContext';
 import type { Frequency, Person, RecurringRule, Transaction, TxKind } from '../domain/types';
-import { EXPENSE_CATEGORIES, INCOME_SOURCES, PAYMENT_METHODS, categoryNames, subcategoriesFor } from '../domain/categories';
+import { INCOME_SOURCES, PAYMENT_METHODS, categoriesFor, subcategoriesFor } from '../domain/categories';
 import { centsToInput, formatMoney, parseMoney } from '../domain/money';
 import { today } from '../domain/dates';
 import { cardStatement } from '../domain/finance';
-import { addInstalments, addSubcategory, payCard, settleOccurrence, upsert } from '../store/actions';
+import { addCategory, addInstalments, addSubcategory, payCard, settleOccurrence, upsert } from '../store/actions';
 import { uid } from '../store/id';
 import { Field, Segmented } from './ui';
 
@@ -15,6 +15,7 @@ const kindToMode: Record<TxKind, QuickAddMode> = {
 };
 
 const NEW_SUB = '__new_sub__';
+const NEW_CAT = '__new_cat__';
 
 export const MODE_TITLES: Record<QuickAddMode, string> = {
   expense: 'Add Expense', income: 'Add Income', bill: 'Add Bill', card: 'Credit Card Purchase', payment: 'Record Card Payment', transfer: 'Transfer Between Accounts',
@@ -41,10 +42,12 @@ export function TransactionForm({ mode: initialMode, initial, onDone, presetCard
 
   const [amount, setAmount] = useState(initial ? centsToInput(initial.amount) : '');
   const [description, setDescription] = useState(initial?.description ?? '');
-  const [category, setCategory] = useState(initial?.category && initial.category in EXPENSE_CATEGORIES ? initial.category : 'Groceries');
+  const [categoryState, setCategory] = useState(initial?.category && categoriesFor(data.settings).includes(initial.category) ? initial.category : initial?.category && initial.category !== 'Income' && initial.category !== 'Transfer' ? initial.category : 'Groceries');
+  const category = categoryState;
   const [subcategoryState, setSubcategory] = useState(initial?.subcategory ?? '');
   const subcategory = subcategoryState;
   const [newSub, setNewSub] = useState<string | null>(null); // typing a brand-new subcategory
+  const [newCat, setNewCat] = useState<string | null>(null); // typing a brand-new category
   const [person, setPerson] = useState<Person>(initial?.person ?? 'joint');
   const [date, setDate] = useState(initial?.date ?? today());
   const [dueDate, setDueDate] = useState(initial?.dueDate ?? today());
@@ -105,6 +108,8 @@ export function TransactionForm({ mode: initialMode, initial, onDone, presetCard
       const n = Number(instalments);
       if (!Number.isInteger(n) || n < 1 || n > 48) e.instalments = 'Between 1 and 48';
     }
+    if (newCat !== null && !newCat.trim()) e.newCat = 'Type a name for the new category';
+    if (newCat && newCat.includes('›')) e.newCat = 'Please don’t use the › character';
     if (newSub !== null && !newSub.trim()) e.newSub = 'Type a name for the new subcategory';
     if (newSub && newSub.includes('›')) e.newSub = 'Please don’t use the › character';
     if (!date) e.date = 'Pick a date';
@@ -116,6 +121,11 @@ export function TransactionForm({ mode: initialMode, initial, onDone, presetCard
     ev.preventDefault();
     const cents = validate();
     if (cents === null) return;
+    // A brand-new category typed in the form: use it and add it to the list for next time.
+    const typedCat = newCat?.trim();
+    const allCats = categoriesFor(data.settings);
+    const category = typedCat ? allCats.find((c) => c.toLowerCase() === typedCat.toLowerCase()) ?? typedCat : categoryState;
+    if (typedCat && !allCats.includes(category)) update((d) => addCategory(d, category));
     // A brand-new subcategory typed in the form: use it and add it to the list for next time.
     const typedSub = newSub?.trim();
     const subcategory = typedSub ? subcats.find((x) => x.toLowerCase() === typedSub.toLowerCase()) ?? typedSub : subcategoryState;
@@ -247,8 +257,10 @@ export function TransactionForm({ mode: initialMode, initial, onDone, presetCard
       {(mode === 'expense' || mode === 'bill' || (mode === 'card' && cardKind === 'card_purchase')) && (
         <div className="grid grid-cols-2 gap-3">
           <Field label="Category">
-            <select className="input" value={category} onChange={(e) => { setCategory(e.target.value); setSubcategory(''); setNewSub(null); }} aria-label="Category">
-              {categoryNames.map((c) => <option key={c}>{c}</option>)}
+            <select className="input" value={newCat !== null ? NEW_CAT : category} onChange={(e) => { if (e.target.value === NEW_CAT) { setNewCat(''); setSubcategory(''); setNewSub(null); } else { setNewCat(null); setCategory(e.target.value); setSubcategory(''); setNewSub(null); } }} aria-label="Category">
+              {categoriesFor(data.settings).map((c) => <option key={c}>{c}</option>)}
+              {!categoriesFor(data.settings).includes(category) && <option value={category}>{category}</option>}
+              <option value={NEW_CAT}>+ New category…</option>
             </select>
           </Field>
           <Field label="Subcategory">
@@ -261,6 +273,12 @@ export function TransactionForm({ mode: initialMode, initial, onDone, presetCard
           </Field>
         </div>
       )}
+      {newCat !== null && (mode === 'expense' || mode === 'bill' || (mode === 'card' && cardKind === 'card_purchase')) && (
+        <Field label="New category name" error={errors.newCat}>
+          <input autoFocus className="input" value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="e.g. Kids, Pets, Church, Wedding" aria-label="New category name" />
+        </Field>
+      )}
+
       {newSub !== null && (mode === 'expense' || mode === 'bill' || (mode === 'card' && cardKind === 'card_purchase')) && (
         <Field label={`New subcategory in ${category}`} error={errors.newSub}>
           <input autoFocus className="input" value={newSub} onChange={(e) => setNewSub(e.target.value)} placeholder="e.g. Uber Eats, Gym, Pet food" aria-label="New subcategory name" />

@@ -128,3 +128,12 @@ export function previousQuarter(ref: ISODate) {
 export const fyOf = (ref: ISODate) => fyRange(fyStartYear(ref));
 
 export const hasBusiness = (d: AppData) => !!d.business;
+
+/** Business categories for a kind: built-in + ours, minus removed ones. */
+export function bizCategoriesFor(b: BusinessData, kind: 'income' | 'expense'): string[] {
+  const base = kind === 'income' ? BIZ_INCOME_CATEGORIES : BIZ_EXPENSE_CATEGORIES;
+  const removed = new Set(b.removedCategories ?? []);
+  return [...new Set([...base, ...(b.customCategories?.[kind] ?? [])])].filter((c) => !removed.has(c));
+}
+export const bizSubcategoriesFor = (b: BusinessData, category: string) => b.subcategories?.[category] ?? [];
+export const isBuiltInBizCategory = (c: string) => BIZ_INCOME_CATEGORIES.includes(c) || BIZ_EXPENSE_CATEGORIES.includes(c);
