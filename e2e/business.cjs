@@ -1,0 +1,112 @@
+// Business module E2E. Run: npm run build && node e2e/business.cjs
+const { chromium } = require('playwright');
+const { spawn } = require('child_process');
+const URL = 'http://localhost:4180/';
+let failures = 0;
+const check = (n, c, x = '') => { console.log(`${c ? '✓' : '✗'} ${n}${x ? ' — ' + x : ''}`); if (!c) failures++; };
+const has = (page, t, timeout = 4000) => page.getByText(t).first().waitFor({ timeout }).then(() => true, () => false);
+const stat = async (page, label) => (await page.locator('.card', { hasText: label }).first().locator('.tabular-nums').first().innerText()).trim();
+
+async function addEntry(page, { kind, amount, desc, category, mirror }) {
+  await page.getByRole('button', { name: 'Add business entry' }).first().click();
+  const d = page.getByRole('dialog');
+  await d.getByRole('tab', { name: kind }).click();
+  await d.getByLabel('Business amount').fill(amount);
+  if (desc) await d.getByLabel('Business description').fill(desc);
+  if (category) await d.getByLabel('Business category').selectOption(category);
+  if (mirror === false) await d.getByLabel('Also add to household').uncheck();
+  await d.getByRole('button', { name: 'Save', exact: true }).click();
+}
+
+(async () => {
+  const server = spawn('npx', ['vite', 'preview', '--port', '4180', '--strictPort'], { stdio: 'ignore' });
+  await new Promise((r) => setTimeout(r, 2500));
+  const browser = await chromium.launch();
+  const errors = [];
+  try {
+    // ---- Couple with a household AND a business (Duda & Patrick) ----
+    const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(URL); await page.evaluate(() => localStorage.clear()); await page.reload();
+    await page.getByRole('link', { name: 'Add our first account' }).click();
+    await page.getByRole('button', { name: '+ Add account' }).click();
+    await page.getByPlaceholder('e.g. CommBank Everyday').fill('Home Everyday');
+    await page.getByPlaceholder('0.00').fill('1000');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.goto(URL);
+    const homeSpentBefore = await stat(page, 'Expenses this month');
+
+    await page.goto(URL + '#/business');
+    await page.getByLabel('Business name').fill('Purify Cleaning');
+    await page.getByRole('button', { name: 'Turn on the business module' }).click();
+    check('business turned on → setup', await has(page, 'Business setup'));
+    await page.getByLabel('Registered for GST').check();
+    await page.getByRole('button', { name: 'Save details' }).click();
+    await page.getByRole('button', { name: '+ Add account' }).click();
+    await page.getByLabel('Business account name').fill('ANZ Business');
+    await page.getByLabel('Business account balance').fill('2000');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    check('switcher Home/Business visible', (await page.getByRole('tab', { name: '🏢 Business' }).count()) > 0);
+
+    await addEntry(page, { kind: 'Income', amount: '1100', desc: 'Invoice 101 – bond clean', category: 'Services' });
+    await addEntry(page, { kind: 'Cost', amount: '220', desc: 'Cleaning products', category: 'Supplies & materials' });
+    await addEntry(page, { kind: 'Cost', amount: '15', desc: 'Stripe fees', category: 'Bank & merchant fees' }); // GST-free by default
+    await addEntry(page, { kind: 'Owner drawing', amount: '300', desc: 'weekly pay' });
+
+    await page.goto(URL + '#/business');
+    await page.waitForTimeout(300);
+    check('revenue ex GST', (await stat(page, 'Revenue ·')) === '$1,000.00', await stat(page, 'Revenue ·'));
+    check('costs ex GST (fees GST-free)', (await stat(page, 'Operating costs')) === '$215.00', await stat(page, 'Operating costs'));
+    check('profit (drawing is not a cost)', (await stat(page, 'Profit')) === '$785.00', await stat(page, 'Profit'));
+    check('GST to pay this quarter', (await stat(page, 'GST to pay')) === '$80.00', await stat(page, 'GST to pay'));
+    check('business cash', (await stat(page, 'Business cash')) === '$2,565.00', await stat(page, 'Business cash'));
+
+    await page.goto(URL + '#/business/tax');
+    check('BAS table shown', await has(page, 'BAS — GST by quarter'));
+    check('P&L shown', await has(page, 'Profit & loss'));
+
+    // Household: the drawing arrives as income; business costs don't touch household spending
+    await page.getByRole('tab', { name: '🏠 Home' }).click();
+    await page.waitForTimeout(300);
+    check('switching to Home works', !page.url().includes('#/business'), page.url());
+    check('household spending unaffected by business', (await stat(page, 'Expenses this month')) === homeSpentBefore, `${homeSpentBefore} → ${await stat(page, 'Expenses this month')}`);
+    check('drawing shows as household income', (await stat(page, 'Income this month')) === '$300.00', await stat(page, 'Income this month'));
+    await page.goto(URL + '#/accounts');
+    check('household account received the drawing', await has(page, '$1,300.00'));
+
+    // Delete the drawing → household income disappears too
+    await page.goto(URL + '#/business/transactions');
+    await page.getByRole('button', { name: 'Edit weekly pay' }).click();
+    await page.getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('button', { name: 'Confirm' }).click();
+    await page.getByRole('tab', { name: '🏠 Home' }).click();
+    await page.waitForTimeout(300);
+    check('deleting drawing removes household income', (await stat(page, 'Income this month')) === '$0.00');
+
+    // ---- Friend who only has a business ----
+    const p2 = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    p2.on('pageerror', (e) => errors.push(e.message));
+    await p2.goto(URL); await p2.evaluate(() => localStorage.clear()); await p2.reload();
+    await p2.getByLabel('Your name').fill('Ana');
+    await p2.getByRole('button', { name: 'Use it for a business only' }).click();
+    await p2.getByLabel('Business name').fill('Ana Hair Studio');
+    await p2.getByRole('button', { name: 'Turn on the business module' }).click();
+    check('business-only: no household switcher', (await p2.getByRole('tab', { name: '🏠 Home' }).count()) === 0);
+    check('business-only: business nav', await has(p2, 'Tax & BAS'));
+    await p2.goto(URL);
+    await p2.waitForTimeout(300);
+    check('business-only: home redirects to business', p2.url().includes('#/business'), p2.url());
+    await addEntry(p2, { kind: 'Income', amount: '500', desc: 'Client cut & colour', category: 'Services' });
+    await p2.goto(URL + '#/business');
+    check('not GST registered: full amount is revenue', (await stat(p2, 'Revenue ·')) === '$500.00', await stat(p2, 'Revenue ·'));
+    await p2.reload();
+    check('business data persists', (await stat(p2, 'Revenue ·')) === '$500.00');
+  } catch (e) {
+    console.error(e); failures++;
+  } finally {
+    check('no runtime errors', errors.length === 0, errors.join(' | '));
+    await browser.close(); server.kill();
+    console.log(failures ? `\n${failures} check(s) failed` : '\nAll business checks passed');
+    process.exit(failures ? 1 : 0);
+  }
+})();

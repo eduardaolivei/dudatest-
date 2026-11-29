@@ -26,7 +26,14 @@ interface Store {
   closeQuickAdd: () => void;
   personName: (p: Person) => string;
   isDark: boolean;
+  space: Space;
+  setSpace: (s: Space) => void;
+  bizAdd: boolean;
+  setBizAdd: (open: boolean) => void;
 }
+
+export type Space = 'home' | 'business';
+const SPACE_KEY = 'our-money-dashboard:space';
 
 export type QuickAddMode = 'expense' | 'income' | 'bill' | 'card' | 'payment' | 'transfer';
 
@@ -39,6 +46,17 @@ export function StoreProvider({ children, adapter = localAdapter }: { children: 
   const [month, setMonth] = useState<string>(today());
   const [toast, setToast] = useState<Store['toast']>(null);
   const [quickAdd, setQuickAdd] = useState<QuickAddMode | null>(null);
+  const [bizAdd, setBizAdd] = useState(false);
+  const [spaceRaw, setSpaceRaw] = useState<Space>(() => {
+    try { return localStorage.getItem(SPACE_KEY) === 'business' ? 'business' : 'home'; } catch { return 'home'; }
+  });
+  // Business-only copies always show Business; household-only copies never do.
+  const mode = data.settings.appMode ?? 'household';
+  const space: Space = mode === 'business' ? 'business' : !data.business || mode === 'household' ? 'home' : spaceRaw;
+  const setSpace = useCallback((s: Space) => {
+    setSpaceRaw(s);
+    try { localStorage.setItem(SPACE_KEY, s); } catch { /* ignore */ }
+  }, []);
   const toastTimer = useRef<number>();
 
   // Persist on every change. useEffect runs after React renders.
@@ -96,8 +114,12 @@ export function StoreProvider({ children, adapter = localAdapter }: { children: 
       closeQuickAdd: () => setQuickAdd(null),
       personName: (p: Person) => (p === 'me' ? data.settings.myName : p === 'patrick' ? data.settings.partnerName : 'Joint'),
       isDark,
+      space,
+      setSpace,
+      bizAdd,
+      setBizAdd,
     }),
-    [data, update, adapter, saveError, person, month, toast, notify, quickAdd, isDark],
+    [data, update, adapter, saveError, person, month, toast, notify, quickAdd, isDark, space, setSpace, bizAdd],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

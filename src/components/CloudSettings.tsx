@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useCloud } from '../store/CloudContext';
+import setupSql from '../../supabase/setup.sql?raw';
+import { projectRef } from '../domain/supabaseUrl';
 import { buildDiagnostics, friendlyError, getSnapshotData, listSnapshots, type Snapshot } from '../store/cloud';
 import { useStore } from '../store/StoreContext';
 import { normalize } from '../store/storage';
@@ -98,7 +100,7 @@ function AccountStep() {
   return (
     <form onSubmit={submit} className="space-y-3" noValidate>
       <Steps n={2} />
-      <p className="text-sm muted">Each of you has your own login. Patrick creates his on his phone.</p>
+      <p className="text-sm muted">Each person has their own login. Your partner creates theirs on their own phone.</p>
       <div className="flex gap-2">
         <button type="button" className={mode === 'signup' ? 'btn-primary text-xs' : 'btn-secondary text-xs'} onClick={() => setMode('signup')}>New account</button>
         <button type="button" className={mode === 'signin' ? 'btn-primary text-xs' : 'btn-secondary text-xs'} onClick={() => setMode('signin')}>I have an account</button>
@@ -110,6 +112,38 @@ function AccountStep() {
     </form>
   );
 }
+
+/** Shown when the Supabase project has no tables yet: one-tap copy of the setup script. */
+export function SetupScriptHelp() {
+  const { config } = useCloud();
+  const [copied, setCopied] = useState(false);
+  const ref = config ? projectRef(config.url) : '';
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(setupSql);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      /* clipboard blocked */
+    }
+  };
+  return (
+    <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+      <div className="font-semibold">One-time database setup</div>
+      <ol className="list-decimal space-y-1 pl-5">
+        <li>Tap <b>Copy setup script</b>.</li>
+        <li>Open the Supabase SQL Editor{ref ? '' : ' (your project → SQL Editor → New query)'} and paste it.</li>
+        <li>Click <b>Run</b>, come back here and try again.</li>
+      </ol>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-primary text-xs" onClick={() => void copy()}><Icon name="copy" className="h-3.5 w-3.5" />{copied ? 'Copied!' : 'Copy setup script'}</button>
+        {ref && <a className="btn-secondary text-xs" href={`https://supabase.com/dashboard/project/${ref}/sql/new`} target="_blank" rel="noreferrer">Open SQL Editor ↗</a>}
+      </div>
+    </div>
+  );
+}
+
+const needsSetup = (msg: string) => /not set up yet|setup script/i.test(msg);
 
 function HouseholdStep() {
   const { create, join, email, signOut } = useCloud();
@@ -128,6 +162,7 @@ function HouseholdStep() {
       <Steps n={3} />
       <p className="text-sm muted">Signed in as <b>{email}</b>. <button className="underline" onClick={() => void signOut()}>Sign out</button></p>
       {err && <p className="text-sm text-red-600" role="alert">{err}</p>}
+      {err && needsSetup(err) && <SetupScriptHelp />}
       <div className="rounded-xl border-2 border-brand-500/40 bg-brand-50/60 p-3 dark:bg-brand-600/10">
         <div className="mb-1 font-medium">Joining your partner? Use their invite code</div>
         <p className="mb-2 text-xs muted">Ask them to open Settings → Cloud sync on their device and copy the code.</p>
@@ -197,6 +232,7 @@ function AutoBackups() {
       <div className="font-medium">Automatic daily backups</div>
       <p className="text-xs muted">Supabase keeps a copy of your data once a day, for 30 days — nothing to do. Restore one if something was deleted by mistake.</p>
       {err && <p className="text-sm text-red-600" role="alert">{err}</p>}
+      {err && needsSetup(err) && <SetupScriptHelp />}
       {!err && list === null && <p className="text-xs muted">Loading…</p>}
       {list && list.length === 0 && <p className="text-xs muted">No backups yet — the first one is made automatically tomorrow after you change something.</p>}
       {list && list.length > 0 && (
@@ -284,6 +320,7 @@ function Connected() {
         <Icon name={cloud.status === 'synced' ? 'check' : cloud.status === 'error' ? 'alert' : 'repeat'} className="mt-0.5 h-4 w-4 shrink-0" />
         <span>{s.text}{cloud.error && cloud.status === 'error' ? `: ${cloud.error}` : ''}</span>
       </div>
+      {cloud.error && needsSetup(cloud.error) && <SetupScriptHelp />}
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
         <dt className="muted">Household</dt><dd className="font-medium">{cloud.state.householdName}</dd>
         <dt className="muted">Signed in as</dt><dd>{cloud.email}</dd>

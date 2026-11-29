@@ -99,9 +99,17 @@ export default function Settings() {
           <Field label="Your name"><input className="input" value={myName} onChange={(e) => setMyName(e.target.value)} /></Field>
           <Field label="Partner's name"><input className="input" value={partnerName} onChange={(e) => setPartnerName(e.target.value)} /></Field>
           <div className="flex items-end">
-            <button className="btn-primary w-full" onClick={() => update((d) => ({ ...d, settings: { ...d.settings, myName: myName.trim() || 'Me', partnerName: partnerName.trim() || 'Patrick' } }), 'Names saved')}>Save names</button>
+            <button className="btn-primary w-full" onClick={() => update((d) => ({ ...d, settings: { ...d.settings, myName: myName.trim() || 'Me', partnerName: partnerName.trim() || 'Partner' } }), 'Names saved')}>Save names</button>
           </div>
         </div>
+      </Section>
+
+      <Section title="🏢 Business module">
+        <p className="mb-2 text-sm muted">{data.business ? `“${data.business.profile.name}” is set up. Income, operating costs, GST and tax set-aside are tracked separately from the household.` : 'Track a business (sole trader or company) separately from your household: income, operating costs, GST/BAS and tax set-aside.'}</p>
+        <a className="btn-secondary text-xs" href={data.business ? '#/business/settings' : '#/business'}>{data.business ? 'Business setup' : 'Turn on the business module'}</a>
+        {data.business && data.settings.appMode === 'household' && (
+          <button className="btn-ghost ml-2 text-xs" onClick={() => update((d) => ({ ...d, settings: { ...d.settings, appMode: 'both' } }), 'Business shown again')}>Show business again</button>
+        )}
       </Section>
 
       <Section title="Appearance">
@@ -135,7 +143,7 @@ export default function Settings() {
       </Section>
 
       <Section title="Danger zone">
-        <p className="mb-2 text-sm muted">{synced ? '⚠️ Cloud sync is on: erasing here also erases the household for Patrick. Download a backup first.' : 'Erase everything on this device. Download a backup first.'}</p>
+        <p className="mb-2 text-sm muted">{synced ? '⚠️ Cloud sync is on: erasing here also erases the household for everyone in it. Download a backup first.' : 'Erase everything on this device. Download a backup first.'}</p>
         <ConfirmButton label="Erase all data" confirmLabel="Tap again to erase everything" onConfirm={() => { replaceAll(emptyData()); notify('All data erased'); }} />
       </Section>
 

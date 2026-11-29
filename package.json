@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc -p .",
     "e2e": "node e2e/smoke.cjs",
-    "e2e:cloud": "node e2e/cloud.cjs"
+    "e2e:cloud": "node e2e/cloud.cjs",
+    "e2e:business": "node e2e/business.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",

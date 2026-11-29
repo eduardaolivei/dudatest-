@@ -11,6 +11,8 @@ import { addMonths } from '../domain/dates';
 import { splitCents } from '../domain/money';
 import { budgetKey, isBuiltInSubcategory } from '../domain/categories';
 import { uid } from './id';
+import type { BizAccount, BizTx, BusinessData, BusinessProfile } from '../domain/types';
+import { emptyBusiness } from '../domain/business';
 
 // Pure "reducer-style" functions: (data, args) => new data. Never mutate.
 
@@ -293,4 +295,76 @@ export function addPlan(data: AppData, p: PlanInput): AppData {
 export function deletePlan(data: AppData, groupId: string): AppData {
   const ids = data.transactions.filter((t) => t.groupId === groupId).map((t) => t.id);
   return { ...data, transactions: data.transactions.filter((t) => t.groupId !== groupId), deletedIds: tombstone(data, ids) };
+}
+
+// ---------------------------------------------------------------------------
+// Business module
+// ---------------------------------------------------------------------------
+
+export function enableBusiness(data: AppData, name: string): AppData {
+  return data.business ? data : { ...data, business: emptyBusiness(name || 'Our Business') };
+}
+
+export function updateBizProfile(data: AppData, profile: BusinessProfile): AppData {
+  const b = data.business ?? emptyBusiness();
+  return { ...data, business: { ...b, profile } };
+}
+
+function withBiz(data: AppData, fn: (b: BusinessData) => BusinessData): AppData {
+  return { ...data, business: fn(data.business ?? emptyBusiness()) };
+}
+
+export function upsertBizAccount(data: AppData, acc: BizAccount): AppData {
+  return withBiz(data, (b) => ({ ...b, accounts: b.accounts.some((a) => a.id === acc.id) ? b.accounts.map((a) => (a.id === acc.id ? acc : a)) : [...b.accounts, acc] }));
+}
+
+export function removeBizAccount(data: AppData, id: string): AppData {
+  return { ...withBiz(data, (b) => ({ ...b, accounts: b.accounts.filter((a) => a.id !== id) })), deletedIds: tombstone(data, [id]) };
+}
+
+/**
+ * Save a business transaction. An owner drawing can also be mirrored as household
+ * income into a household account (money arriving for the family) — the business
+ * side records it as a drawing, so it's never a business cost and never counted twice.
+ */
+export function saveBizTx(data: AppData, tx: BizTx, mirror?: { householdAccountId: string; person: Transaction['person'] } | null): AppData {
+  let next = data;
+  let t = tx;
+  const old = data.business?.transactions.find((x) => x.id === tx.id);
+  // drop an old mirror if it no longer applies
+  if (old?.householdTxId && (!mirror || tx.kind !== 'drawing')) {
+    next = remove(next, 'transactions', old.householdTxId);
+    t = { ...t, householdTxId: undefined };
+  }
+  if (tx.kind === 'drawing' && mirror) {
+    const hid = old?.householdTxId ?? uid();
+    const htx = newTx({
+      id: hid,
+      kind: 'income',
+      amount: tx.amount,
+      description: `${data.business?.profile.name ?? 'Business'}: ${tx.description || 'owner drawing'}`,
+      date: tx.date,
+      category: 'Income',
+      person: mirror.person,
+      accountId: mirror.householdAccountId,
+      incomeSource: 'Business drawings',
+      notes: 'Created from the Business module (owner drawing)',
+    });
+    next = upsert(next, 'transactions', { ...htx, id: hid });
+    t = { ...t, householdTxId: hid };
+  }
+  return withBiz(next, (b) => ({ ...b, transactions: b.transactions.some((x) => x.id === t.id) ? b.transactions.map((x) => (x.id === t.id ? t : x)) : [...b.transactions, t] }));
+}
+
+export function removeBizTx(data: AppData, id: string): AppData {
+  const tx = data.business?.transactions.find((x) => x.id === id);
+  let next = data;
+  if (tx?.householdTxId) next = remove(next, 'transactions', tx.householdTxId);
+  return { ...withBiz(next, (b) => ({ ...b, transactions: b.transactions.filter((x) => x.id !== id) })), deletedIds: tombstone(next, [id]) };
+}
+
+export function disableBusiness(data: AppData): AppData {
+  const { business: _b, ...rest } = data;
+  void _b;
+  return rest as AppData;
 }

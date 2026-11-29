@@ -107,7 +107,7 @@ export default function Recurring() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Section title="Recurring income" action={<span className="text-xs muted">≈ <Money cents={monthly(income)} />/month</span>}>
-          {income.length ? <RuleList list={income} /> : <Empty icon="repeat" title="No recurring income" text="Add My Salary, Patrick's Salary or business income with its frequency." action={<button className="btn-secondary" onClick={() => openQuickAdd('income')}>Add income</button>} />}
+          {income.length ? <RuleList list={income} /> : <Empty icon="repeat" title="No recurring income" text="Add each salary or other regular income with its frequency (weekly, fortnightly…)." action={<button className="btn-secondary" onClick={() => openQuickAdd('income')}>Add income</button>} />}
         </Section>
         <Section title="Recurring bills" action={<span className="text-xs muted">≈ <Money cents={monthly(expenses)} />/month</span>}>
           {expenses.length ? <RuleList list={expenses} /> : <Empty icon="repeat" title="No recurring bills" text="Add rent, utilities, insurance or subscriptions." action={<button className="btn-secondary" onClick={() => openQuickAdd('bill')}>Add bill</button>} />}

@@ -39,7 +39,7 @@ function ChartTooltip({ active, payload, label, labelFormatter }: TooltipProps<n
 const ml = (k: string) => monthLabel(k, true);
 
 /** Income vs Spending per month (grouped bars). */
-export function IncomeExpenseChart({ data }: { data: { key: string; income: number; spending: number }[] }) {
+export function IncomeExpenseChart({ data, labels = ['Income', 'Spending'] }: { data: { key: string; income: number; spending: number }[]; labels?: [string, string] }) {
   return (
     <ResponsiveContainer width="100%" height={220}>
       <BarChart data={data} barGap={2} margin={{ left: -8, right: 4, top: 4 }}>
@@ -48,8 +48,8 @@ export function IncomeExpenseChart({ data }: { data: { key: string; income: numb
         <YAxis tickFormatter={money} width={64} {...axis} />
         <Tooltip content={<ChartTooltip labelFormatter={(l) => monthLabel(l)} />} cursor={{ fill: 'var(--chart-grid)', opacity: 0.4 }} />
         <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
-        <Bar isAnimationActive={false} dataKey="income" name="Income" fill="var(--s1)" radius={[4, 4, 0, 0]} maxBarSize={28} />
-        <Bar isAnimationActive={false} dataKey="spending" name="Spending" fill="var(--s2)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+        <Bar isAnimationActive={false} dataKey="income" name={labels[0]} fill="var(--s1)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+        <Bar isAnimationActive={false} dataKey="spending" name={labels[1]} fill="var(--s2)" radius={[4, 4, 0, 0]} maxBarSize={28} />
       </BarChart>
     </ResponsiveContainer>
   );
@@ -79,7 +79,7 @@ export function CategoryChart({ data }: { data: { category: string; amount: numb
         <YAxis type="category" dataKey="category" width={104} {...axis} fontSize={12} />
         <Tooltip content={<ChartTooltip />} cursor={{ fill: 'var(--chart-grid)', opacity: 0.4 }} />
         <Bar isAnimationActive={false} dataKey="amount" name="Spent" radius={[0, 4, 4, 0]} maxBarSize={20} label={{ position: 'right', formatter: money, fontSize: 11, fill: 'var(--chart-axis)' }}>
-          {data.map((d) => <Cell key={d.category} fill={CATEGORY_COLORS[d.category] ?? 'var(--s8)'} />)}
+          {data.map((d, i) => <Cell key={d.category} fill={CATEGORY_COLORS[d.category] ?? SERIES[i % SERIES.length]} />)}
         </Bar>
       </BarChart>
     </ResponsiveContainer>

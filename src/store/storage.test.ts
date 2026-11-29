@@ -10,7 +10,8 @@ describe('backup import', () => {
     const d = normalize({ accounts: [{ id: 'a' }], settings: { myName: 'Ana' } });
     expect(d.transactions).toEqual([]);
     expect(d.settings.myName).toBe('Ana');
-    expect(d.settings.partnerName).toBe('Patrick');
+    expect(d.settings.partnerName).toBe('Partner'); // new installs: generic default
+    expect(normalize({ settings: { partnerName: 'Patrick' } }).settings.partnerName).toBe('Patrick'); // existing names are kept
   });
   it('rejects invalid files', () => {
     expect(() => normalize('hello')).toThrow();

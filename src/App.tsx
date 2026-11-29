@@ -20,6 +20,10 @@ const Accounts = lazy(() => import('./pages/Accounts'));
 const Settings = lazy(() => import('./pages/Settings'));
 const More = lazy(() => import('./pages/More'));
 const Categories = lazy(() => import('./pages/Categories'));
+const BusinessOverview = lazy(() => import('./pages/business/Overview'));
+const BusinessTransactions = lazy(() => import('./pages/business/Transactions'));
+const BusinessTax = lazy(() => import('./pages/business/Tax'));
+const BusinessSetup = lazy(() => import('./pages/business/Setup'));
 
 export default function App() {
   return (
@@ -44,6 +48,10 @@ export default function App() {
               <Route path="/settings" element={<Settings />} />
               <Route path="/more" element={<More />} />
               <Route path="/categories" element={<Categories />} />
+              <Route path="/business" element={<BusinessOverview />} />
+              <Route path="/business/transactions" element={<BusinessTransactions />} />
+              <Route path="/business/tax" element={<BusinessTax />} />
+              <Route path="/business/settings" element={<BusinessSetup />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Suspense>

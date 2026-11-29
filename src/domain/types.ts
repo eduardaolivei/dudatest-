@@ -131,6 +131,55 @@ export interface Settings {
   customSubcategories?: Record<string, string[]>; // our own subcategories, per category
   hiddenSubcategories?: Record<string, string[]>; // subcategories removed (built-in or ours)
   wishlistCategories?: string[]; // our own categories for Things We Want to Buy
+  appMode?: 'household' | 'business' | 'both'; // what this copy of the app is used for
+}
+
+// ---------------------------------------------------------------------------
+// Business module (kept separate from the household numbers)
+// ---------------------------------------------------------------------------
+export type BizStructure = 'sole_trader' | 'partnership' | 'company' | 'trust';
+
+export interface BusinessProfile {
+  name: string;
+  structure: BizStructure;
+  gstRegistered: boolean;
+  taxReservePercent: number; // % of profit to set aside for tax (agree it with your accountant)
+}
+
+export interface BizAccount {
+  id: string;
+  name: string;
+  openingBalance: Cents;
+  demo?: boolean;
+}
+
+export type BizTxKind =
+  | 'income' // money from clients (counts as revenue)
+  | 'expense' // operating cost (counts as cost)
+  | 'drawing' // owner takes money out (NOT a business cost)
+  | 'contribution'; // owner puts money in (NOT revenue)
+
+export interface BizTx {
+  id: string;
+  kind: BizTxKind;
+  amount: Cents; // total paid/received, GST included
+  gst: Cents; // GST part of `amount` (0 when not registered or GST-free)
+  description: string;
+  date: ISODate;
+  category: string;
+  accountId?: string;
+  party?: string; // client or supplier
+  paymentMethod?: string;
+  notes?: string;
+  householdTxId?: string; // drawing mirrored as household income
+  demo?: boolean;
+  createdAt: string;
+}
+
+export interface BusinessData {
+  profile: BusinessProfile;
+  accounts: BizAccount[];
+  transactions: BizTx[];
 }
 
 export interface AppData {
@@ -143,4 +192,5 @@ export interface AppData {
   purchases: PlannedPurchase[];
   settings: Settings;
   deletedIds?: string[]; // tombstones so a deletion isn't undone by syncing with the other device
+  business?: BusinessData; // optional business module
 }

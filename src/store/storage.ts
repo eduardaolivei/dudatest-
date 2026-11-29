@@ -1,4 +1,5 @@
-import type { AppData } from '../domain/types';
+import type { AppData, BusinessProfile } from '../domain/types';
+import { emptyBusiness } from '../domain/business';
 
 /**
  * Storage adapter: the rest of the app never touches localStorage directly.
@@ -22,7 +23,7 @@ export const emptyData = (): AppData => ({
   recurring: [],
   goals: [],
   purchases: [],
-  settings: { myName: 'Me', partnerName: 'Patrick', theme: 'system', budgets: {} },
+  settings: { myName: 'Me', partnerName: 'Partner', theme: 'system', budgets: {} },
 });
 
 /** Fill in any missing fields so older/partial backups still load safely. */
@@ -42,6 +43,15 @@ export function normalize(raw: unknown): AppData {
     purchases: r.purchases ?? [],
     settings: { ...base.settings, ...(r.settings ?? {}), budgets: { ...(r.settings?.budgets ?? {}) } },
     deletedIds: Array.isArray(r.deletedIds) ? r.deletedIds.filter((x) => typeof x === 'string') : [],
+    ...(r.business && typeof r.business === 'object'
+      ? {
+          business: {
+            profile: { ...emptyBusiness().profile, ...((r.business.profile ?? {}) as Partial<BusinessProfile>) },
+            accounts: Array.isArray(r.business.accounts) ? r.business.accounts : [],
+            transactions: Array.isArray(r.business.transactions) ? r.business.transactions : [],
+          },
+        }
+      : {}),
   };
 }
 

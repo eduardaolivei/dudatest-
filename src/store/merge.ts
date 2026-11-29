@@ -19,6 +19,21 @@ export function mergeData(preferred: AppData, other: AppData): AppData {
     for (const item of preferred[col]) if (!deleted.has(item.id)) byId.set(item.id, item);
     (out as unknown as Record<string, unknown[]>)[col] = [...byId.values()];
   }
+  // Business module: merge its records the same way (by id, deletions win).
+  if (preferred.business || other.business) {
+    const pb = preferred.business, ob = other.business;
+    const pick = <T extends { id: string }>(a: T[] = [], b: T[] = []) => {
+      const m = new Map<string, T>();
+      for (const x of b) if (!deleted.has(x.id)) m.set(x.id, x);
+      for (const x of a) if (!deleted.has(x.id)) m.set(x.id, x);
+      return [...m.values()];
+    };
+    out.business = {
+      profile: (pb ?? ob)!.profile,
+      accounts: pick(pb?.accounts, ob?.accounts),
+      transactions: pick(pb?.transactions, ob?.transactions),
+    };
+  }
   const custom: Record<string, string[]> = { ...(other.settings.customSubcategories ?? {}) };
   for (const [k, v] of Object.entries(preferred.settings.customSubcategories ?? {})) custom[k] = [...new Set([...(custom[k] ?? []), ...v])];
   const hidden: Record<string, string[]> = { ...(other.settings.hiddenSubcategories ?? {}) };
